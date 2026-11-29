@@ -31,6 +31,12 @@ def _ctx(db: DB, pr: Principal, company_id, dept_id) -> dict:
 def nudges(db: DB, pr: Principal, page: str, company_id=None, dept_id=None) -> list[dict]:
     c = _ctx(db, pr, company_id, dept_id)
     out: list[dict] = []
+    if pr.role in ("company_admin", "owner") and (company_id or pr.company_filter()) and not c["departments"]:
+        out.append({"severity": "warn", "go": "directory",
+                    "text": "New workspace: add your first department, then invite people or issue gateway keys."})
+    elif pr.role in ("company_admin", "owner") and c["summary"]["calls"] == 0 and c["departments"]:
+        out.append({"severity": "info", "go": "keys",
+                    "text": "No AI usage yet. Issue a gateway key, or import a usage export from your vendors."})
     for d in c["departments"]:
         if d["budget_pct"] is not None and d["budget_pct"] >= 80:
             out.append({"severity": "bad" if d["budget_pct"] >= 100 else "warn", "go": "departments",

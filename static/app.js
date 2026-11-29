@@ -15,6 +15,7 @@ const PAGES = {
   policies: ['owner', 'company_admin'],
   import: ['owner', 'company_admin'],
   directory: ['owner', 'company_admin', 'dept_head'],
+  settings: ['owner'],
 };
 const ADMIN = r => r === 'owner' || r === 'company_admin';
 const MANAGER = r => ADMIN(r) || r === 'dept_head';
@@ -329,14 +330,53 @@ R.directory = () => guard($('#dirBody'), async () => {
 });
 
 R.account = () => guard($('#acctBody'), async () => {
-  const m = S.me, pv = Object.entries(m.providers);
+  const m = S.me;
   $('#acctBody').innerHTML = `<div class="card"><h4>${E(m.name)}</h4><p class="muted">${E(m.email)} · ${E(m.role.replace('_', ' '))}${m.company ? ' · ' + E(m.company.name) : ''}${m.department ? ' · ' + E(m.department.name) : ''}</p></div>
+  <h2>Change email</h2><form id="emForm" class="fgrid"><label class="f">New email<input type="email" name="email" required autocomplete="email"></label>
+  <label class="f">Current password<input type="password" name="password" required autocomplete="current-password"></label><label class="f">&nbsp;<button class="btn primary">Change email</button></label></form>
   <h2>Change password</h2><form id="pwForm" class="fgrid"><label class="f">Current password<input type="password" name="current" required autocomplete="current-password"></label>
   <label class="f">New password (10+ characters)<input type="password" name="new" minlength="10" required autocomplete="new-password"></label><label class="f">&nbsp;<button class="btn primary">Change password</button></label></form>
-  ${m.role === 'owner' ? `<h2>Server</h2><div class="tw"><table><tr><th>Provider</th><th>Status</th></tr>${pv.map(([k, v]) => `<tr><td>${E(k)}</td><td>${v ? '<span class="chip ok">configured</span>' : '<span class="chip">not set</span>'}</td></tr>`).join('')}
-  <tr><td>Bystander uses Claude</td><td>${m.helper_llm ? '<span class="chip ok">yes</span>' : '<span class="chip">rules only (set ANTHROPIC_API_KEY)</span>'}</td></tr></table></div>` : ''}
+  ${m.role === 'owner' ? `<p class="note">Provider keys, email, sign-up and gateway limits are on <a href="#settings" data-go="settings">Settings</a>.</p>` : ''}
   <h2>Session</h2><button class="btn" data-act="logout">Sign out</button>`;
+  $('#emForm').onsubmit = async e => { e.preventDefault(); try { await api('/api/me/email', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); S.me = await api('/api/me'); toast('Email changed. Use it to sign in from now on.'); R.account(); } catch (er) { toast(er.message, true); } };
   $('#pwForm').onsubmit = async e => { e.preventDefault(); try { await api('/api/me/password', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); e.target.reset(); toast('Password changed. Other sessions were signed out.'); } catch (er) { toast(er.message, true); } };
+});
+
+const TESTS = { anthropic_api_key: 'anthropic', openai_api_key: 'openai', google_api_key: 'google', openrouter_api_key: 'openrouter', ollama_url: 'ollama', allow_simulated: 'simulated', smtp_from: 'email' };
+const SRC = { app: 'saved here', env: 'from server .env', default: 'default' };
+function settingInput(x) {
+  const id = 'set-' + x.key;
+  if (x.kind === 'secret') return `<div class="sec"><input id="${id}" name="${x.key}" type="password" autocomplete="new-password" placeholder="${x.is_set ? 'Saved (' + E(x.hint) + '). Type to replace' : 'Not set'}">${x.is_set && x.source === 'app' ? `<button class="btn" type="button" data-act="clearSetting" data-k="${x.key}">Remove</button>` : ''}</div>`;
+  if (x.kind === 'bool') return `<label class="cb" style="margin:4px 0"><input id="${id}" name="${x.key}" type="checkbox" ${x.value ? 'checked' : ''} data-orig="${x.value ? 1 : 0}"> On</label>`;
+  if (x.kind === 'select') return `<select id="${id}" name="${x.key}" data-orig="${E(x.value)}">${x.options.map(([v, l]) => `<option value="${E(v)}" ${v === x.value ? 'selected' : ''}>${E(l)}</option>`).join('')}</select>`;
+  const t = x.kind === 'int' || x.kind === 'float' ? 'number' : x.kind === 'url' ? 'url' : 'text';
+  return `<input id="${id}" name="${x.key}" type="${t}" ${x.min != null ? `min="${x.min}"` : ''} ${x.max != null ? `max="${x.max}"` : ''} ${x.kind === 'float' ? 'step="any"' : ''} value="${E(x.value)}" data-orig="${E(x.value)}" autocomplete="off">`;
+}
+R.settings = () => guard($('#setBody'), async () => {
+  const d = await api('/api/settings');
+  const groups = [...new Set(d.settings.map(x => x.group))];
+  const intro = { Providers: 'Keys for the model providers the gateway routes to. A model only works once its provider is set up.',
+    Gateway: 'Limits and behaviour of the OpenAI-compatible endpoint at /v1.', Agents: 'How Scout and Bystander run.',
+    Accounts: 'Who can create an account and how sessions behave.', Email: 'Used for sign-up confirmation, password resets and invitations.' };
+  const pv = Object.entries(d.providers).map(([k, v]) => `<span class="chip ${v ? 'ok' : ''}">${E(k)}${v ? '' : ' · off'}</span>`).join(' ');
+  $('#setBody').innerHTML = `<form id="setForm">${groups.map(g => `<h2>${E(g)}</h2><p class="note">${E(intro[g] || '')}</p>${g === 'Providers' ? `<p>${pv}</p>` : ''}${g === 'Email' ? `<p><span class="chip ${d.email ? 'ok' : 'warn'}">${d.email ? 'email ready' : 'email not set up'}</span></p>` : ''}
+    ${d.settings.filter(x => x.group === g).map(x => `<div class="set-row"><div class="lbl"><b>${E(x.label)}</b>${x.help ? `<small>${E(x.help)}</small>` : ''}</div>
+      <div>${settingInput(x)}${TESTS[x.key] ? ` <button class="btn" type="button" data-act="testSetting" data-t="${TESTS[x.key]}">${TESTS[x.key] === 'email' ? 'Send test email' : 'Test'}</button><span class="test-res" id="tr-${TESTS[x.key]}"></span>` : ''}</div>
+      <div class="src" title="${x.env ? 'Environment variable: ' + E(x.env) : ''}">${SRC[x.source]}</div></div>`).join('')}`).join('')}
+    <div class="save-bar"><span class="note">Tests use the saved values: save first.</span><button class="btn primary" type="submit">Save changes</button></div></form>
+  <h2>Demo fleet</h2><div class="card"><p>Five sample companies with 60 days of simulated usage, so every screen has something to show. Real companies are never touched.</p>
+    <div class="row"><button class="btn" data-act="demoLoad">Load demo fleet</button><button class="btn" data-act="demoWipe">Remove demo fleet</button></div></div>`;
+  $('#setForm').onsubmit = async e => {
+    e.preventDefault(); const values = {};
+    e.target.querySelectorAll('[name]').forEach(el => {
+      if (el.type === 'password') { if (el.value) values[el.name] = el.value; return; }
+      if (el.type === 'checkbox') { if ((el.checked ? '1' : '0') !== el.dataset.orig) values[el.name] = el.checked; return; }
+      if (el.value !== el.dataset.orig) values[el.name] = el.type === 'number' ? (el.value === '' ? null : +el.value) : el.value;
+    });
+    if (!Object.keys(values).length) return toast('Nothing changed');
+    try { const r = await api('/api/settings', { method: 'PUT', body: { values } }); toast('Saved: ' + r.changed.join(', ')); S.me = await api('/api/me'); R.settings(); }
+    catch (er) { toast(er.message, true); }
+  };
 });
 
 // ------------------------------------------------------------------ actions (delegated)
@@ -406,9 +446,10 @@ const A = {
     const v = await dialog('Add person to ' + companyName(cid), `<div class="fgrid"><label class="f">Name<input name="name" required minlength="2"></label><label class="f">Email<input name="email" type="email" required></label>
       <label class="f">Title<input name="title"></label><label class="f">Department<select name="department_id"><option value="">—</option>${deptsOf(cid).map(d => `<option value="${d.id}">${E(d.name)}</option>`).join('')}</select></label>
       <label class="f">Role<select name="role">${['member', 'analyst', 'dept_head', 'company_admin'].map(r => `<option value="${r}">${r.replace('_', ' ')}</option>`).join('')}</select></label>
-      <label class="f">Password (blank = gateway key only)<input name="password" type="password" minlength="10" autocomplete="new-password"></label></div>`, 'Add');
+      <label class="f">Password (optional)<input name="password" type="password" minlength="10" autocomplete="new-password"></label></div>
+      <p class="note">${S.me.email ? 'Leave the password blank and they get an email invitation to choose their own.' : 'Leave the password blank for a key-only person. Set up Email in Settings to send invitations.'}</p>`, 'Add');
     if (!v) return; const body = { ...v, company_id: cid, department_id: v.department_id ? +v.department_id : null }; if (!body.password) delete body.password;
-    try { await api('/api/directory/people', { method: 'POST', body }); toast('Person added'); R.directory(); } catch (e) { toast(e.message, true); }
+    try { const r = await api('/api/directory/people', { method: 'POST', body }); toast(r.invited ? 'Person added and invitation emailed' : 'Person added'); R.directory(); } catch (e) { toast(e.message, true); }
   },
   async editPerson(el) {
     const p = JSON.parse(el.dataset.p);
@@ -419,9 +460,27 @@ const A = {
     if (!v) return; const body = { role: v.role, active: v.active }; if (v.department_id) body.department_id = +v.department_id; if (v.password) body.password = v.password;
     try { await api('/api/directory/people/' + p.id, { method: 'PATCH', body }); toast('Saved'); R.directory(); } catch (e) { toast(e.message, true); }
   },
+  async testSetting(el) {
+    const t = el.dataset.t, out = $('#tr-' + t); out.className = 'test-res'; out.textContent = 'testing…'; el.disabled = true;
+    try { const r = await api('/api/settings/test', { method: 'POST', body: { target: t } }); out.className = 'test-res ' + (r.ok ? 'ok' : 'bad'); out.textContent = (r.ok ? '✓ ' : '✗ ') + r.detail; }
+    catch (e) { out.className = 'test-res bad'; out.textContent = e.message; } finally { el.disabled = false; }
+  },
+  async clearSetting(el) {
+    const v = await dialog('Remove saved value', '<p>The saved value is deleted. If the server\'s .env sets this, that value applies again.</p>', 'Remove'); if (!v) return;
+    try { await api('/api/settings', { method: 'PUT', body: { clear: [el.dataset.k] } }); toast('Removed'); S.me = await api('/api/me'); R.settings(); } catch (e) { toast(e.message, true); }
+  },
+  async demoLoad(el) {
+    el.disabled = true; try { const r = await api('/api/admin/demo', { method: 'POST' }); if (!r.loaded) toast(r.detail); else { await loadScope(); showDemoAccounts(r.accounts); } }
+    catch (e) { toast(e.message, true); } finally { el.disabled = false; }
+  },
+  async demoWipe() {
+    const v = await dialog('Remove demo fleet', '<p>Deletes the five sample companies, their people, keys, usage and findings. Your own companies are not touched.</p>', 'Remove'); if (!v) return;
+    try { await api('/api/admin/demo', { method: 'DELETE' }); S.company = null; S.dept = null; await loadScope(); toast('Demo fleet removed'); } catch (e) { toast(e.message, true); }
+  },
   async logout() { try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* already out */ } location.hash = ''; location.reload(); },
 };
 document.addEventListener('click', e => {
+  const av = e.target.closest('[data-view-go]'); if (av) { e.preventDefault(); AUTH.view = av.dataset.viewGo; authView(AUTH.view); return; }
   const g = e.target.closest('[data-go]'); if (g && S.shell) { e.preventDefault(); S.shell.show(g.dataset.go); $('#byPanel').hidden = true; return; }
   const t = e.target.closest('[data-act]'); if (t && A[t.dataset.act]) { e.preventDefault(); A[t.dataset.act](t); }
 });
@@ -448,16 +507,49 @@ const Bystander = {
 };
 const PAGE_OK = p => !PAGES[p] || PAGES[p].includes(S.me.role);
 
-// ------------------------------------------------------------------ boot
-function showLogin() { $('#app').hidden = true; $('#login').hidden = false; $('#loginForm [name=email]').focus(); }
-$('#loginForm').onsubmit = async e => { e.preventDefault(); $('#loginErr').textContent = '';
-  try { await api('/api/auth/login', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); location.reload(); }
-  catch (er) { $('#loginErr').textContent = er.message; } };
+// ------------------------------------------------------------------ sign-in, sign-up, setup, reset
+const AUTH = { state: null, view: null };
+function authView(v, msg, cls) {
+  document.querySelectorAll('.auth').forEach(f => f.hidden = f.dataset.view !== v);
+  const m = $('#authMsg'); m.hidden = !msg; m.textContent = msg || ''; m.className = 'auth-msg ' + (cls || '');
+  $('#loginErr').textContent = '';
+  const f = document.querySelector(`.auth[data-view="${v}"] input`); if (f) setTimeout(() => f.focus());
+}
+async function showLogin() {
+  $('#app').hidden = true; $('#login').hidden = false;
+  if (!AUTH.state) AUTH.state = await api('/api/auth/state').catch(() => ({ needs_setup: false, signup_mode: 'open', email: false }));
+  $('#toSignup').hidden = AUTH.state.signup_mode === 'closed';
+  const h = location.hash;
+  if (AUTH.state.needs_setup) return authView('setup');
+  if (h.startsWith('#reset=')) return authView('reset');
+  if (h === '#link-expired') return authView('signin', 'That link has expired or was already used. Sign in, or ask for a new one.', 'bad');
+  if (h === '#welcome') return authView('signin', 'Email confirmed. Sign in to continue.', 'ok');
+  authView(AUTH.view || 'signin');
+}
+function authForm(id, fn) {
+  $(id).onsubmit = async e => { e.preventDefault(); const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true; $('#loginErr').textContent = '';
+    const f = Object.fromEntries(new FormData(e.target)); e.target.querySelectorAll('input[type=checkbox]').forEach(c => f[c.name] = c.checked);
+    try { await fn(f, e.target); } catch (er) { $('#loginErr').textContent = er.message; } finally { btn.disabled = false; } };
+}
+const enter = () => { history.replaceState(null, '', location.pathname); location.reload(); };
+authForm('#fSignin', async f => { await api('/api/auth/login', { method: 'POST', body: f }); enter(); });
+authForm('#fSetup', async f => { const r = await api('/api/auth/setup', { method: 'POST', body: f });
+  if (r.demo && r.demo.accounts) try { sessionStorage.setItem('kestrel.demo', JSON.stringify(r.demo.accounts)); } catch (_) { /* private mode */ }
+  enter(); });
+authForm('#fSignup', async (f, form) => { const r = await api('/api/auth/signup', { method: 'POST', body: f });
+  if (r.status === 'signed_in') return enter();
+  form.reset(); AUTH.view = 'signin'; authView('signin', `Check your inbox at ${f.email}. Click the link in the email to confirm your account.`, 'ok'); });
+authForm('#fForgot', async f => { const r = await api('/api/auth/forgot', { method: 'POST', body: f });
+  authView('signin', r.email ? 'If that email has an account, a reset link is on its way. It works for one hour.' : "Email isn't set up on this server yet. Ask your administrator to reset your password.", r.email ? 'ok' : 'bad'); });
+authForm('#fReset', async f => { await api('/api/auth/reset', { method: 'POST', body: { token: location.hash.slice(7), password: f.password } }); enter(); });
 
 async function loadScope() { S.scope = await api('/api/scope'); drawScope(); }
 
 async function boot() {
+  if (location.hash.startsWith('#reset=')) return showLogin();
   try { const ss = await api('/api/session'); if (!ss.signed_in) return showLogin(); S.me = await api('/api/me'); } catch (_) { return showLogin(); }
+  const welcome = location.hash === '#welcome' || location.hash === '#link-expired';
+  if (welcome) { if (location.hash === '#welcome') setTimeout(() => toast('Email confirmed. Welcome to Kestrel.')); history.replaceState(null, '', location.pathname); }
   $('#login').hidden = true; $('#app').hidden = false;
   if (S.me.role !== 'owner') S.company = S.me.company ? S.me.company.id : null;
   if (['dept_head', 'member'].includes(S.me.role)) S.dept = S.me.department ? S.me.department.id : null;
@@ -466,12 +558,19 @@ async function boot() {
   [...document.querySelectorAll('.ink-nav .grp')].forEach(g => { const n = g.nextElementSibling; if (!n || n.classList.contains('grp')) g.remove(); });
   document.querySelectorAll('.ink-main section[data-page]').forEach(s => { if (!PAGE_OK(s.dataset.page)) s.remove(); });
   await loadScope(); bindScope(); Bystander.init();
+  if (!location.hash && S.me.role === 'owner' && !S.scope.companies.length) location.hash = 'settings';
+  if (!location.hash && S.me.role === 'company_admin' && !deptsOf(S.company).length) location.hash = 'directory';
   if (!location.hash && S.me.role === 'member') location.hash = 'mine';
   if (!location.hash && S.me.role === 'dept_head') location.hash = 'departments';
   S.shell = Ink.shell({ storageKey: 'kestrel', searchPlaceholder: 'Search pages and departments',
     onShow: p => { S.page = p; if (R[p]) R[p](); Bystander.nudges(); },
     search: async qv => deptsOf(S.company).filter(d => d.name.toLowerCase().includes(qv)).slice(0, 5)
       .map(d => ({ title: d.name, sub: 'Department' + (d.company ? ' · ' + d.company : ''), go: () => { S.dept = d.id; drawScope(); S.shell.show('roi'); } })) });
+  let demo = null; try { demo = JSON.parse(sessionStorage.getItem('kestrel.demo') || 'null'); sessionStorage.removeItem('kestrel.demo'); } catch (_) { /* ignore */ }
+  if (demo) showDemoAccounts(demo);
+}
+function showDemoAccounts(lines) {
+  dialog('Demo fleet loaded', `<p>Five sample companies with 60 days of simulated usage are loaded. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');
 }
 boot();
 })();

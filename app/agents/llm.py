@@ -5,13 +5,13 @@ import logging
 
 import httpx
 
-from ..config import settings
+from .. import settings_store as S
 
 log = logging.getLogger("kestrel.llm")
 
 
 def available() -> bool:
-    return bool(settings.anthropic_api_key)
+    return bool(S.get("anthropic_api_key"))
 
 
 async def complete(system: str, user: str, max_tokens: int = 700) -> str | None:
@@ -19,10 +19,10 @@ async def complete(system: str, user: str, max_tokens: int = 700) -> str | None:
         return None
     try:
         async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.post("https://api.anthropic.com/v1/messages", headers={
-                "x-api-key": settings.anthropic_api_key, "anthropic-version": "2023-06-01",
+            r = await c.post(S.get("anthropic_base_url").rstrip("/") + "/v1/messages", headers={
+                "x-api-key": S.get("anthropic_api_key"), "anthropic-version": "2023-06-01",
                 "content-type": "application/json"},
-                json={"model": settings.helper_model, "max_tokens": max_tokens, "system": system,
+                json={"model": S.get("helper_model"), "max_tokens": max_tokens, "system": system,
                       "messages": [{"role": "user", "content": user}]})
         if r.status_code != 200:
             log.warning("helper LLM returned %s: %s", r.status_code, r.text[:200])

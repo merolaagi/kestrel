@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
-from .config import settings
+from . import settings_store as S
 from .db import get_db
 from .models import AuditLog, Department, Person, Session, utcnow
 from .security import new_session_token, token_hash
@@ -85,7 +85,7 @@ def client_ip(request: Request) -> str:
 def create_session(db: DB, person: Person, request: Request) -> tuple[str, Session]:
     token = new_session_token()
     s = Session(token_hash=token_hash(token), csrf=secrets.token_urlsafe(24), person_id=person.id,
-                expires_at=utcnow() + timedelta(hours=settings.session_hours), ip=client_ip(request),
+                expires_at=utcnow() + timedelta(hours=int(S.get("session_hours"))), ip=client_ip(request),
                 user_agent=(request.headers.get("user-agent") or "")[:300])
     db.add(s)
     person.last_login_at = utcnow()
@@ -134,3 +134,13 @@ def audit(db: DB, pr: Principal | None, action: str, target_type: str = "", targ
     db.add(AuditLog(actor_id=pr.id if pr else None, action=action, target_type=target_type,
                     target_id=str(target_id), detail=detail or {}, ip=ip,
                     company_id=company_id if company_id is not None else (pr.person.company_id if pr else None)))
+
+
+def is_https(request: Request) -> bool:
+    """True when the browser reached us over HTTPS (directly, or via Cloudflare Tunnel's X-Forwarded-Proto)."""
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+
+
+def set_session_cookie(response, request: Request, token: str) -> None:
+    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=is_https(request),
+                        max_age=int(S.get("session_hours")) * 3600, path="/")

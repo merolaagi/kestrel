@@ -18,9 +18,24 @@ Kestrel meters, governs and coaches how companies use AI.
 ./serve.sh
 ```
 
-Open http://127.0.0.1:8740. On first run `data/initial_credentials.txt` holds the sign-ins. Change those passwords from the Account page.
+Open http://127.0.0.1:8740 (or https://kestrel.fueldeskpro.com).
 
-Configuration is in `.env`, created from `.env.example`.
+- **First visit:** with no accounts yet, Kestrel shows a setup screen. The first account becomes the platform owner. You can tick "Load a demo fleet" for sample data.
+- **After that:** anyone can create an account from the sign-in screen. They get their own company workspace and are its admin. The owner chooses on the Settings page whether sign-up is open, needs email confirmation, or is closed.
+- **Settings page (owner only):** provider keys and base URLs (Anthropic, OpenAI or Azure/compatible, Gemini, OpenRouter, Ollama), gateway limits, Scout schedule, Bystander model, sign-up policy, SMTP email and the public URL. Secrets are encrypted at rest and only their last four characters are ever shown. Each provider and email has a Test button.
+- **`.env`:** holds only boot settings: port, database, secret key.
+
+Keep it running across reboots: `scripts/install-launchd.sh`.
+Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fueldeskpro.com → localhost:8740` to `/etc/cloudflared/config.yml` and restarts cloudflared.
+
+## Accounts
+
+- Email sign-up. Optional email confirmation.
+- Forgot-password links, valid 1 hour.
+- Email invitations when an admin adds someone without a password, valid 72 hours.
+- Someone an admin already added can claim their account by signing up with the same email; they must confirm the inbox first.
+- Public sign-up, reset and confirm endpoints are rate-limited per IP.
+- Session cookies are marked Secure automatically when the request came over HTTPS, as it does through Cloudflare Tunnel.
 
 ## Roles
 
@@ -35,11 +50,12 @@ Configuration is in `.env`, created from `.env.example`.
 ## Security
 
 - Passwords are hashed with scrypt. Sessions and API keys are stored only as keyed HMAC hashes.
-- Session cookies are HttpOnly and SameSite=Lax, and every write needs a CSRF token.
+- Session cookies are HttpOnly, SameSite=Lax, and Secure on HTTPS. Every write needs a CSRF token.
 - Five failed sign-ins lock an account for 15 minutes.
 - Strict CSP and security headers on every page. A request id is attached to every response.
 - The audit log covers sign-ins, reveals of names, budgets, goals, policy, keys, imports and approvals.
-- Behind Cloudflare Tunnel, set `KESTREL_COOKIE_SECURE=true` and `KESTREL_ENV=production`. Production also turns off the `/api/docs` page.
+- `KESTREL_ENV=production` turns off the `/api/docs` page.
+- Provider keys and the SMTP password are encrypted with a key derived from `KESTREL_SECRET_KEY` (or `data/.secret_key`). Back that key up together with the database.
 
 ## Operations
 
@@ -47,7 +63,7 @@ Configuration is in `.env`, created from `.env.example`.
 - Migrations: Alembic, applied automatically on start (`migrations/`).
 - Database: SQLite in WAL mode by default. Set `DATABASE_URL` to use Postgres.
 - Tests: `.venv/bin/python -m pytest -q`
-- Remove the demo fleet: `.venv/bin/python -m app.seed --wipe-demo`
+- Load or remove the demo fleet: Settings → Demo fleet (or `.venv/bin/python -m app.seed --wipe-demo`)
 - Rate limits are per process. Run one worker, or move the limiter to Redis before scaling out.
 
 ## Next (v2)
@@ -56,5 +72,17 @@ Configuration is in `.env`, created from `.env.example`.
 - Network-level discovery of unsanctioned AI tools.
 - FinOps agent: automatic routing to cheaper models.
 - Compliance agent: PII and data-leak checks.
-- SSO (SAML/OIDC).
+- SSO (SAML/OIDC), two-factor sign-in.
 - Redis-backed rate limits.
+
+## Changelog
+
+- **1.1.0:**
+  - Email sign-up, with a first-run owner setup.
+  - Email confirmation, password reset and invitations.
+  - In-app Settings for every provider, email, sign-up and gateway option, with secrets encrypted and Test buttons.
+  - Demo fleet is now opt-in.
+  - Secure cookies set automatically on HTTPS.
+  - launchd service and Cloudflare Tunnel route scripts.
+- **1.0.0:**
+  - Gateway, budgets, ROI goals, maturity scoring, Scout and Bystander, privacy-gated people view, audit log.

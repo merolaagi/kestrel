@@ -11,13 +11,54 @@
 <body>
 
 <div id="login" class="login" hidden>
-  <form id="loginForm" class="login-card" autocomplete="on">
+  <div class="login-card">
     <div class="ink-brand"><b>Kestrel</b><small>AI usage governance</small></div>
-    <label>Email<input name="email" type="email" required autocomplete="username"></label>
-    <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-    <button class="btn primary" type="submit">Sign in</button>
-    <p class="note" id="loginErr" role="alert"></p>
-  </form>
+    <div id="authMsg" class="auth-msg" hidden></div>
+
+    <form id="fSetup" class="auth" data-view="setup" hidden>
+      <h3>Set up Kestrel</h3>
+      <p class="note">No account exists yet. The first account becomes the platform owner, with every setting and company.</p>
+      <label>Your name<input name="name" required minlength="2" autocomplete="name"></label>
+      <label>Email<input name="email" type="email" required autocomplete="username"></label>
+      <label>Password, 10+ characters<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+      <label class="cb"><input type="checkbox" name="demo"> Load a demo fleet (5 sample companies, 60 days of usage)</label>
+      <button class="btn primary" type="submit">Create owner account</button>
+    </form>
+
+    <form id="fSignin" class="auth" data-view="signin" hidden>
+      <h3>Sign in</h3>
+      <label>Email<input name="email" type="email" required autocomplete="username"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn primary" type="submit">Sign in</button>
+      <p class="links"><a href="#" data-view-go="forgot">Forgot password?</a><span id="toSignup"> · No account? <a href="#" data-view-go="signup">Create one</a></span></p>
+    </form>
+
+    <form id="fSignup" class="auth" data-view="signup" hidden>
+      <h3>Create your account</h3>
+      <p class="note">You get your own company workspace and are its admin. Add departments and invite people after.</p>
+      <label>Your name<input name="name" required minlength="2" autocomplete="name"></label>
+      <label>Work email<input name="email" type="email" required autocomplete="username"></label>
+      <label>Company (optional)<input name="company" maxlength="160" autocomplete="organization"></label>
+      <label>Password, 10+ characters<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+      <button class="btn primary" type="submit">Create account</button>
+      <p class="links">Have an account? <a href="#" data-view-go="signin">Sign in</a></p>
+    </form>
+
+    <form id="fForgot" class="auth" data-view="forgot" hidden>
+      <h3>Reset your password</h3>
+      <label>Email<input name="email" type="email" required autocomplete="username"></label>
+      <button class="btn primary" type="submit">Email me a reset link</button>
+      <p class="links"><a href="#" data-view-go="signin">Back to sign in</a></p>
+    </form>
+
+    <form id="fReset" class="auth" data-view="reset" hidden>
+      <h3>Choose a password</h3>
+      <label>New password, 10+ characters<input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+      <button class="btn primary" type="submit">Save and sign in</button>
+    </form>
+
+    <p class="note err" id="loginErr" role="alert"></p>
+  </div>
 </div>
 
 <div id="app" hidden>
@@ -50,10 +91,11 @@
     <div class="grp">Gateway</div>
     <a href="#keys" data-page="keys" data-icon="plug">Keys</a>
     <a href="#quickstart" data-page="quickstart" data-icon="play">Quickstart</a>
-    <a href="#policies" data-page="policies" data-icon="settings">Policies</a>
+    <a href="#policies" data-page="policies" data-icon="shield">Policies</a>
     <a href="#import" data-page="import" data-icon="inbox">Import usage</a>
     <div class="grp">Admin</div>
     <a href="#directory" data-page="directory" data-icon="grid">Directory</a>
+    <a href="#settings" data-page="settings" data-icon="settings">Settings</a>
     <a href="#account" data-page="account" data-icon="edit">Account</a>
   </nav>
   <main class="ink-main">
@@ -72,6 +114,7 @@
     <section data-page="policies" hidden><h1>Policies</h1><div id="polBody"></div></section>
     <section data-page="import" hidden><h1>Import usage</h1><div id="importBody"></div></section>
     <section data-page="directory" hidden><h1>Directory</h1><div id="dirBody"></div></section>
+    <section data-page="settings" hidden><h1>Settings</h1><p class="lede">Everything the server needs at run time. Saved values override the server's environment; secrets are encrypted and never shown again.</p><div id="setBody"></div></section>
     <section data-page="account" hidden><h1>Account</h1><div id="acctBody"></div></section>
   </main>
   <aside class="ink-toc"></aside>

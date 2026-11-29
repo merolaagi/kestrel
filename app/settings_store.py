@@ -1,0 +1,218 @@
+"""Runtime settings, edited on the Settings page and stored in the database.
+
+Resolution order for every setting: value saved in the app > environment variable (if one is named) > default.
+Secrets (API keys, SMTP password) are encrypted at rest with a key derived from KESTREL_SECRET_KEY and are never
+returned to the browser, only whether they are set and their last four characters."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+import threading
+from dataclasses import dataclass
+
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import select
+
+from .config import settings as boot
+from .db import SessionLocal
+from .models import AppSetting, utcnow
+
+
+@dataclass(frozen=True)
+class Def:
+    key: str
+    label: str
+    group: str
+    kind: str = "str"  # str|int|float|bool|secret|select|url
+    default: object = ""
+    env: str = ""
+    help: str = ""
+    options: tuple = ()
+    minimum: float | None = None
+    maximum: float | None = None
+
+
+DEFS: list[Def] = [
+    # Providers
+    Def("anthropic_api_key", "Anthropic API key", "Providers", "secret", env="ANTHROPIC_API_KEY",
+        help="Claude models on the gateway, and Bystander's answers."),
+    Def("anthropic_base_url", "Anthropic base URL", "Providers", "url", "https://api.anthropic.com", env="ANTHROPIC_BASE_URL"),
+    Def("openai_api_key", "OpenAI API key", "Providers", "secret", env="OPENAI_API_KEY"),
+    Def("openai_base_url", "OpenAI base URL", "Providers", "url", "https://api.openai.com/v1", env="OPENAI_BASE_URL",
+        help="Change this for Azure OpenAI or any OpenAI-compatible endpoint."),
+    Def("google_api_key", "Google Gemini API key", "Providers", "secret", env="GEMINI_API_KEY"),
+    Def("google_base_url", "Gemini base URL", "Providers", "url", "https://generativelanguage.googleapis.com/v1beta/openai",
+        env="GEMINI_BASE_URL"),
+    Def("openrouter_api_key", "OpenRouter API key", "Providers", "secret", env="OPENROUTER_API_KEY",
+        help="One key for hundreds of models (DeepSeek, Llama, Mistral…)."),
+    Def("openrouter_base_url", "OpenRouter base URL", "Providers", "url", "https://openrouter.ai/api/v1", env="OPENROUTER_BASE_URL"),
+    Def("ollama_url", "Ollama URL", "Providers", "url", "", env="OLLAMA_URL",
+        help="Local models, e.g. http://127.0.0.1:11434. Leave blank to turn off."),
+    # Gateway
+    Def("allow_simulated", "Serve simulated models", "Gateway", "bool", True, env="KESTREL_ALLOW_SIM",
+        help="kestrel-sim-* models answer without any provider key. Useful for demos and testing; turn off in production."),
+    Def("gateway_rpm", "Default requests per minute per key", "Gateway", "int", 120, env="KESTREL_GATEWAY_RPM", minimum=1, maximum=100000),
+    Def("upstream_timeout_s", "Upstream timeout (seconds)", "Gateway", "float", 120.0, env="KESTREL_UPSTREAM_TIMEOUT", minimum=5, maximum=900),
+    # Agents
+    Def("helper_model", "Bystander model", "Agents", "str", "claude-sonnet-5-5", env="KESTREL_HELPER_MODEL",
+        help="Anthropic model id Bystander uses when the Anthropic key is set."),
+    Def("scout_interval_min", "Scout runs every (minutes)", "Agents", "int", 360, env="KESTREL_SCOUT_INTERVAL_MIN",
+        minimum=0, maximum=10080, help="0 turns the schedule off; Scout still runs on demand."),
+    # Accounts
+    Def("signup_mode", "Who can create an account", "Accounts", "select", "open", env="KESTREL_SIGNUP_MODE",
+        options=(("open", "Anyone, no email check"), ("verify", "Anyone, after confirming their email"), ("closed", "Nobody (invite only)")),
+        help="New accounts get their own company and are its admin. 'Confirm email' needs Email settings."),
+    Def("session_hours", "Stay signed in for (hours)", "Accounts", "int", 12, env="KESTREL_SESSION_HOURS", minimum=1, maximum=720),
+    Def("public_url", "Public URL", "Accounts", "url", "", env="KESTREL_PUBLIC_URL",
+        help="Used in email links, e.g. https://kestrel.fueldeskpro.com. Blank = the address the request came in on."),
+    # Email
+    Def("smtp_host", "SMTP host", "Email", "str", "", env="SMTP_HOST", help="e.g. smtp.gmail.com, smtp.sendgrid.net"),
+    Def("smtp_port", "SMTP port", "Email", "int", 587, env="SMTP_PORT", minimum=1, maximum=65535),
+    Def("smtp_security", "Connection security", "Email", "select", "starttls", env="SMTP_SECURITY",
+        options=(("starttls", "STARTTLS (port 587)"), ("ssl", "SSL/TLS (port 465)"), ("none", "None (local relay only)"))),
+    Def("smtp_user", "SMTP username", "Email", "str", "", env="SMTP_USER"),
+    Def("smtp_password", "SMTP password", "Email", "secret", env="SMTP_PASSWORD", help="For Gmail use an app password."),
+    Def("smtp_from", "From address", "Email", "str", "", env="SMTP_FROM", help='e.g. Kestrel <kestrel@fueldeskpro.com>'),
+]
+BY_KEY = {d.key: d for d in DEFS}
+
+_fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(("kestrel-settings:" + boot.secret_key).encode()).digest()))
+_cache: dict[str, AppSetting] | None = None
+_lock = threading.Lock()
+
+
+def _load() -> dict[str, AppSetting]:
+    global _cache
+    with _lock:
+        if _cache is None:
+            with SessionLocal() as db:
+                rows = list(db.scalars(select(AppSetting)))
+                for r in rows:
+                    db.expunge(r)
+            _cache = {r.key: r for r in rows}
+        return _cache
+
+
+def invalidate() -> None:
+    global _cache
+    with _lock:
+        _cache = None
+
+
+def _coerce(d: Def, raw):
+    if raw is None:
+        return d.default
+    if d.kind == "bool":
+        return raw if isinstance(raw, bool) else str(raw).strip().lower() in {"1", "true", "yes", "on"}
+    if d.kind == "int":
+        return int(float(raw))
+    if d.kind == "float":
+        return float(raw)
+    return str(raw)
+
+
+def get(key: str):
+    d = BY_KEY[key]
+    row = _load().get(key)
+    if row is not None:
+        raw = row.value
+        if row.secret and raw:
+            try:
+                raw = _fernet.decrypt(raw.encode()).decode()
+            except InvalidToken:
+                raw = ""  # secret key changed: treat as unset rather than crash
+        try:
+            return _coerce(d, raw)
+        except (TypeError, ValueError):
+            return d.default
+    if d.env and os.environ.get(d.env) not in (None, ""):
+        try:
+            return _coerce(d, os.environ[d.env])
+        except (TypeError, ValueError):
+            return d.default
+    return d.default
+
+
+def source(key: str) -> str:
+    d = BY_KEY[key]
+    if key in _load():
+        return "app"
+    if d.env and os.environ.get(d.env) not in (None, ""):
+        return "env"
+    return "default"
+
+
+def validate(key: str, value):
+    d = BY_KEY.get(key)
+    if d is None:
+        raise ValueError(f"Unknown setting {key}")
+    if d.kind in ("int", "float"):
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{d.label} must be a number")
+        if d.minimum is not None and v < d.minimum or d.maximum is not None and v > d.maximum:
+            raise ValueError(f"{d.label} must be between {d.minimum:g} and {d.maximum:g}")
+        return int(v) if d.kind == "int" else v
+    if d.kind == "bool":
+        return bool(value)
+    if d.kind == "select":
+        if value not in [o[0] for o in d.options]:
+            raise ValueError(f"{d.label} must be one of {', '.join(o[0] for o in d.options)}")
+        return value
+    v = str(value or "").strip()
+    if len(v) > 2000:
+        raise ValueError(f"{d.label} is too long")
+    if d.kind == "url" and v and not v.startswith(("http://", "https://")):
+        raise ValueError(f"{d.label} must start with http:// or https://")
+    return v.rstrip("/") if d.kind == "url" else v
+
+
+def save(changes: dict, by: int | None) -> list[str]:
+    """Persist validated changes. For secrets, None/'' means 'leave unchanged'; use clear=[keys] to remove."""
+    done = []
+    with SessionLocal() as db:
+        for key, value in changes.items():
+            d = BY_KEY[key]
+            v = validate(key, value)
+            row = db.get(AppSetting, key)
+            if d.kind == "secret":
+                stored = _fernet.encrypt(str(v).encode()).decode()
+            else:
+                stored = "true" if v is True else "false" if v is False else str(v)
+            if row is None:
+                db.add(AppSetting(key=key, value=stored, secret=d.kind == "secret", updated_by=by))
+            else:
+                row.value, row.secret, row.updated_by, row.updated_at = stored, d.kind == "secret", by, utcnow()
+            done.append(key)
+        db.commit()
+    invalidate()
+    return done
+
+
+def clear(keys: list[str]) -> None:
+    with SessionLocal() as db:
+        for k in keys:
+            if k in BY_KEY:
+                row = db.get(AppSetting, k)
+                if row is not None:
+                    db.delete(row)
+        db.commit()
+    invalidate()
+
+
+def public_view() -> list[dict]:
+    out = []
+    for d in DEFS:
+        v = get(d.key)
+        item = {"key": d.key, "label": d.label, "group": d.group, "kind": d.kind, "help": d.help,
+                "options": [list(o) for o in d.options], "source": source(d.key), "env": d.env,
+                "min": d.minimum, "max": d.maximum}
+        if d.kind == "secret":
+            item["is_set"] = bool(v)
+            item["hint"] = ("…" + v[-4:]) if v and len(v) > 8 else ("set" if v else "")
+        else:
+            item["value"] = v
+        out.append(item)
+    return out

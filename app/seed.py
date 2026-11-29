@@ -75,22 +75,32 @@ def _write_creds(lines: list[str]) -> None:
 
 
 def ensure_owner(db: DB) -> list[str]:
-    if db.scalar(select(Person).where(Person.role == "owner")):
+    """Headless installs only: if KESTREL_OWNER_EMAIL and KESTREL_OWNER_PASSWORD are both set, create the owner.
+    Otherwise the first person to open Kestrel creates the owner account on the setup screen."""
+    email = os.environ.get("KESTREL_OWNER_EMAIL", "").strip().lower()
+    pw = os.environ.get("KESTREL_OWNER_PASSWORD", "")
+    if not (email and pw) or db.scalar(select(Person).where(Person.role == "owner")):
         return []
-    email = os.environ.get("KESTREL_OWNER_EMAIL", "owner@kestrel.local").strip().lower()
-    pw = os.environ.get("KESTREL_OWNER_PASSWORD") or secrets.token_urlsafe(12)
     db.add(Person(name=os.environ.get("KESTREL_OWNER_NAME", "Platform Owner"), email=email, title="Platform owner",
-                  role="owner", password_hash=hash_password(pw)))
+                  role="owner", password_hash=hash_password(pw), email_verified_at=utcnow(), signup_source="setup"))
     db.commit()
-    return [f"owner           {email}  {pw}"]
+    return [f"owner           {email}  (password from KESTREL_OWNER_PASSWORD)"]
+
+
+def _slug(name: str) -> str:
+    return name.lower().replace("&", "and").replace(" ", "-").replace(".", "")
+
+
+def demo_present(db: DB) -> bool:
+    return bool(db.scalar(select(Company.id).where(Company.slug.in_([_slug(n) for n, *_ in FLEET])).limit(1)))
 
 
 def _pick(weights: dict) -> str:
     return random.choices(list(weights), weights=list(weights.values()))[0]
 
 
-def seed_demo(db: DB) -> list[str]:
-    if db.scalar(select(Company.id).limit(1)):
+def seed_demo(db: DB, force: bool = False) -> list[str]:
+    if demo_present(db) or (not force and db.scalar(select(Company.id).limit(1))):
         return []
     random.seed(7)
     demo_pw = os.environ.get("KESTREL_DEMO_PASSWORD") or secrets.token_urlsafe(10)
@@ -101,7 +111,7 @@ def seed_demo(db: DB) -> list[str]:
     month0 = datetime(now.year, now.month, 1)
     rows = []
     for ci, (name, industry, size, mat, days_on, depts) in enumerate(FLEET):
-        slug = name.lower().replace("&", "and").replace(" ", "-").replace(".", "")
+        slug = _slug(name)
         dom = slug.split("-")[0] + ".demo"
         co = Company(name=name, slug=slug, industry=industry, size_band=size, created_at=now - timedelta(days=days_on + 5))
         db.add(co)
@@ -124,6 +134,7 @@ def seed_demo(db: DB) -> list[str]:
                         break
                 role = "dept_head" if i == 0 else "member"
                 p = Person(company_id=co.id, department_id=d.id, name=f"{fn} {ln}", email=em, role=role,
+                           signup_source="seed", email_verified_at=now,
                            title=("Head of " + dname) if i == 0 else random.choice(["Specialist", "Analyst", "Associate", "Lead", "Manager"]))
                 if ci == 0 and (i == 0 and di in (0, 1)):
                     p.password_hash = pwh
@@ -142,6 +153,7 @@ def seed_demo(db: DB) -> list[str]:
             for role, label in (("company_admin", "admin"), ("analyst", "analyst")):
                 em = f"{label}@{dom}"
                 db.add(Person(company_id=co.id, name=f"Northwind {label.title()}", email=em, role=role,
+                              signup_source="seed", email_verified_at=now,
                               title=role.replace("_", " ").title(), password_hash=pwh))
                 creds.append(f"{role:<15} {em}  {demo_pw}")
         db.flush()
@@ -223,7 +235,15 @@ def seed_demo(db: DB) -> list[str]:
 
 def wipe_demo(db: DB) -> None:
     db.execute(delete(UsageEvent).where(UsageEvent.source == "simulated"))
-    for c in db.scalars(select(Company).where(Company.slug.in_([n.lower().replace("&", "and").replace(" ", "-").replace(".", "") for n, *_ in FLEET]))):
+    from .models import ApiKey, AuditLog, Finding
+    for c in db.scalars(select(Company).where(Company.slug.in_([_slug(n) for n, *_ in FLEET]))):
+        pids = [p for (p,) in db.execute(select(Person.id).where(Person.company_id == c.id))]
+        if pids:
+            db.execute(delete(ApiKey).where(ApiKey.person_id.in_(pids)))
+            db.execute(delete(AuditLog).where(AuditLog.company_id == c.id))
+        db.execute(delete(Finding).where(Finding.company_id == c.id))
+        db.execute(delete(UsageEvent).where(UsageEvent.company_id == c.id))
+        db.execute(delete(Person).where(Person.company_id == c.id))
         db.delete(c)
     db.commit()
 
@@ -232,7 +252,7 @@ def bootstrap() -> None:
     with SessionLocal() as db:
         ensure_catalog(db)
         creds = ensure_owner(db)
-        if settings.seed_demo:
+        if settings.seed_demo and db.scalar(select(Person).where(Person.role == "owner")):
             demo = seed_demo(db)
             creds += demo
             if demo:

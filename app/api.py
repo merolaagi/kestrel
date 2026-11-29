@@ -6,21 +6,20 @@ import io
 import re
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DB
 
 from .agents import actions, bystander, llm, scout
-from .auth import optional as AU_optional
-from .auth import COOKIE, Principal, audit, client_ip, create_session, current, require
-from .config import settings
+from .auth import Principal, audit, client_ip, current, require
+from . import mailer
 from .db import get_db
 from .gateway import providers as P
 from .models import (OUTCOME_KINDS, PLATFORMS, ROLES, TASK_TYPES, AgentRun, ApiKey, AuditLog, Budget, Company,
                      Department, Finding, ModelPrice, Outcome, Person, Policy, RoiGoal, Session, UsageEvent, utcnow)
 from .pricing import cost
-from .security import hash_password, new_api_key, verify_password
+from .security import hash_password, new_api_key, verify_password  # noqa: F401
 from .services import analytics as A
 from .services.maturity import SIGNAL_HELP, WEIGHTS, company_maturity
 
@@ -45,42 +44,7 @@ def _company(db: DB, pr: Principal, cid: int) -> Company:
     return c
 
 
-# ------------------------------------------------------------------ auth
-class LoginIn(BaseModel):
-    email: str = Field(max_length=200)
-    password: str = Field(max_length=200)
-
-
-@api.post("/auth/login")
-def login(body: LoginIn, request: Request, response: Response, db: DB = Depends(get_db)):
-    p = db.scalar(select(Person).where(func.lower(Person.email) == body.email.strip().lower()))
-    if p and p.locked_until and p.locked_until > utcnow():
-        raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
-    if not p or not p.active or not verify_password(body.password, p.password_hash):
-        if p:
-            p.failed_logins += 1
-            if p.failed_logins >= 5:
-                p.locked_until, p.failed_logins = utcnow() + timedelta(minutes=15), 0
-            audit(db, None, "auth.login_failed", "person", p.id, ip=client_ip(request), company_id=p.company_id)
-            db.commit()
-        raise HTTPException(401, "Email or password is wrong")
-    p.failed_logins, p.locked_until = 0, None
-    token, s = create_session(db, p, request)
-    audit(db, Principal(p), "auth.login", "person", p.id, ip=client_ip(request))
-    db.commit()
-    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=settings.cookie_secure,
-                        max_age=settings.session_hours * 3600, path="/")
-    return {"ok": True, "csrf": s.csrf}
-
-
-@api.post("/auth/logout")
-def logout(request: Request, response: Response, pr: Principal = Depends(current), db: DB = Depends(get_db)):
-    db.delete(db.get(Session, pr.session.id))
-    db.commit()
-    response.delete_cookie(COOKIE, path="/")
-    return {"ok": True}
-
-
+# ------------------------------------------------------------------ me
 class PasswordIn(BaseModel):
     current: str
     new: str = Field(min_length=10, max_length=200)
@@ -98,9 +62,23 @@ def change_password(body: PasswordIn, request: Request, pr: Principal = Depends(
     return {"ok": True}
 
 
-@api.get("/session")
-def session_state(pr: Principal | None = Depends(AU_optional)):
-    return {"signed_in": pr is not None}
+class EmailChangeIn(BaseModel):
+    password: str = Field(max_length=200)
+    email: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+@api.post("/me/email")
+def change_email(body: EmailChangeIn, request: Request, pr: Principal = Depends(current), db: DB = Depends(get_db)):
+    p = db.get(Person, pr.id)
+    if not verify_password(body.password, p.password_hash):
+        raise HTTPException(400, "Password is wrong")
+    new = body.email.strip().lower()
+    if db.scalar(select(Person).where(func.lower(Person.email) == new, Person.id != p.id)):
+        raise HTTPException(409, "That email is already used")
+    old, p.email = p.email, new
+    audit(db, pr, "auth.email_changed", "person", p.id, {"from": old, "to": new}, ip=client_ip(request))
+    db.commit()
+    return {"ok": True}
 
 
 @api.get("/me")
@@ -111,7 +89,7 @@ def me(pr: Principal = Depends(current), db: DB = Depends(get_db)):
     return {"id": p.id, "name": p.name, "email": p.email, "title": p.title, "role": p.role,
             "company": {"id": co.id, "name": co.name} if co else None,
             "department": {"id": de.id, "name": de.name} if de else None,
-            "csrf": pr.session.csrf, "helper_llm": llm.available(),
+            "csrf": pr.session.csrf, "helper_llm": llm.available(), "email": mailer.enabled(),
             "providers": {pv: P.configured(pv) for pv in ("anthropic", "openai", "google", "openrouter", "ollama", "simulated")},
             "can": {"name_individuals": pr.can_name_individuals(de) if pr.role == "dept_head" else pr.can_name_individuals(),
                     "manage": pr.role in MANAGERS, "admin": pr.role in ADMINS, "owner": pr.is_owner}}
@@ -684,7 +662,8 @@ class PersonIn(BaseModel):
 
 
 @api.post("/directory/people")
-def add_person(body: PersonIn, request: Request, pr: Principal = Depends(require(*ADMINS)), db: DB = Depends(get_db)):
+def add_person(body: PersonIn, request: Request, bg: BackgroundTasks, pr: Principal = Depends(require(*ADMINS)),
+               db: DB = Depends(get_db)):
     _company(db, pr, body.company_id)
     if body.department_id:
         d = _dept(db, pr, body.department_id)
@@ -693,14 +672,17 @@ def add_person(body: PersonIn, request: Request, pr: Principal = Depends(require
     if db.scalar(select(Person).where(func.lower(Person.email) == body.email.lower())):
         raise HTTPException(409, "Someone with that email exists")
     p = Person(name=body.name, email=body.email.lower(), title=body.title, company_id=body.company_id,
-               department_id=body.department_id, role=body.role,
-               password_hash=hash_password(body.password) if body.password else None)
+               department_id=body.department_id, role=body.role, signup_source="admin",
+               password_hash=hash_password(body.password) if body.password else None,
+               email_verified_at=utcnow() if body.password else None)
     db.add(p)
     db.flush()
-    audit(db, pr, "person.create", "person", p.id, {"email": p.email, "role": p.role}, ip=client_ip(request),
-          company_id=body.company_id)
+    from .accounts import invite
+    invited = False if body.password else invite(db, bg, request, p)
+    audit(db, pr, "person.create", "person", p.id, {"email": p.email, "role": p.role, "invited": invited},
+          ip=client_ip(request), company_id=body.company_id)
     db.commit()
-    return {"id": p.id}
+    return {"id": p.id, "invited": invited}
 
 
 class PersonPatch(BaseModel):

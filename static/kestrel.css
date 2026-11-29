@@ -44,6 +44,22 @@ td.c{white-space:nowrap}
 .login-card{width:min(380px,92vw);background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:26px 26px 18px;display:flex;flex-direction:column;gap:12px}
 .login-card .ink-brand{height:auto;margin-bottom:6px}
 .login-card label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--dim)}
+.login-card label.cb{flex-direction:row;align-items:center;color:var(--ink);font-size:13.5px;margin:2px 0}
+.auth{display:flex;flex-direction:column;gap:12px}.auth[hidden]{display:none}
+.auth h3{margin:0;font-size:17px}.auth .note{margin:0}
+.links{font-size:13px;color:var(--dim);margin:2px 0 0}
+.auth-msg{font-size:14px;padding:10px 12px;border-radius:8px;background:var(--accent-bg);color:var(--sel-ink)}
+.auth-msg.ok{background:var(--ok-bg);color:var(--green)}.auth-msg.bad{background:var(--bad-bg);color:var(--red)}
+.set-row{display:grid;grid-template-columns:minmax(180px,260px) 1fr auto;gap:6px 16px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.set-row .lbl b{display:block;font-weight:600;font-size:14px}.set-row .lbl small{color:var(--dim);font-size:12.5px;line-height:1.45;display:block}
+.set-row input:not([type=checkbox]),.set-row select{width:100%;max-width:460px}
+.set-row .src{font-size:11.5px;color:var(--faint);white-space:nowrap;padding-top:6px}
+.set-row>div:nth-child(2){display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.set-row .sec{display:contents}
+.set-row>div:nth-child(2)>input:not([type=checkbox]),.set-row>div:nth-child(2)>select,.set-row .sec input{flex:1 1 260px}
+.test-res{font-size:12.5px;margin-left:6px}.test-res.ok{color:var(--green)}.test-res.bad{color:var(--red)}
+.save-bar{position:sticky;bottom:0;padding-right:170px!important;background:var(--bg);border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:center;justify-content:flex-end;z-index:5}
+@media(max-width:700px){.set-row{grid-template-columns:1fr}.set-row .src{padding:0}}
 .login-card .btn{justify-content:center}
 
 /* dialog + toast */

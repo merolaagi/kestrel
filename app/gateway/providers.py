@@ -10,7 +10,7 @@ from typing import AsyncIterator
 
 import httpx
 
-from ..config import settings
+from .. import settings_store as S
 
 
 @dataclass
@@ -54,18 +54,22 @@ def prompt_text(messages: list) -> str:
 
 
 OPENAI_COMPAT = {
-    "openai": lambda: ("https://api.openai.com/v1", settings.openai_api_key),
-    "openrouter": lambda: ("https://openrouter.ai/api/v1", settings.openrouter_api_key),
-    "google": lambda: ("https://generativelanguage.googleapis.com/v1beta/openai", settings.google_api_key),
-    "ollama": lambda: ((settings.ollama_url.rstrip("/") + "/v1") if settings.ollama_url else "", "ollama"),
+    "openai": lambda: (S.get("openai_base_url"), S.get("openai_api_key")),
+    "openrouter": lambda: (S.get("openrouter_base_url"), S.get("openrouter_api_key")),
+    "google": lambda: (S.get("google_base_url"), S.get("google_api_key")),
+    "ollama": lambda: ((S.get("ollama_url").rstrip("/") + "/v1") if S.get("ollama_url") else "", "ollama"),
 }
+
+
+def anthropic_url() -> str:
+    return S.get("anthropic_base_url").rstrip("/") + "/v1/messages"
 
 
 def configured(provider: str) -> bool:
     if provider == "anthropic":
-        return bool(settings.anthropic_api_key)
+        return bool(S.get("anthropic_api_key"))
     if provider == "simulated":
-        return settings.allow_simulated_provider
+        return bool(S.get("allow_simulated"))
     if provider in OPENAI_COMPAT:
         base, key = OPENAI_COMPAT[provider]()
         return bool(base and key)
@@ -73,7 +77,7 @@ def configured(provider: str) -> bool:
 
 
 def _timeout() -> httpx.Timeout:
-    return httpx.Timeout(settings.upstream_timeout_s, connect=10.0)
+    return httpx.Timeout(float(S.get("upstream_timeout_s")), connect=10.0)
 
 
 # ---------------------------------------------------------------- OpenAI-compatible
@@ -149,7 +153,7 @@ def _to_anthropic(upstream_model: str, body: dict, stream: bool) -> dict:
 
 
 def _ahead() -> dict:
-    return {"x-api-key": settings.anthropic_api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    return {"x-api-key": S.get("anthropic_api_key"), "anthropic-version": "2023-06-01", "content-type": "application/json"}
 
 
 _STOP = {"end_turn": "stop", "max_tokens": "length", "stop_sequence": "stop", "tool_use": "tool_calls"}
@@ -157,7 +161,7 @@ _STOP = {"end_turn": "stop", "max_tokens": "length", "stop_sequence": "stop", "t
 
 async def anthropic_call(model: str, upstream_model: str, body: dict) -> Result:
     async with httpx.AsyncClient(timeout=_timeout()) as c:
-        r = await c.post("https://api.anthropic.com/v1/messages", json=_to_anthropic(upstream_model, body, False), headers=_ahead())
+        r = await c.post(anthropic_url(), json=_to_anthropic(upstream_model, body, False), headers=_ahead())
     try:
         data = r.json()
     except ValueError:
@@ -187,7 +191,7 @@ def _chunk(cid: str, model: str, delta: dict, finish: str | None = None, usage: 
 async def anthropic_stream(model: str, upstream_model: str, body: dict, st: StreamState) -> AsyncIterator[bytes]:
     cid = "chatcmpl-kst"
     async with httpx.AsyncClient(timeout=_timeout()) as c:
-        async with c.stream("POST", "https://api.anthropic.com/v1/messages",
+        async with c.stream("POST", anthropic_url(),
                             json=_to_anthropic(upstream_model, body, True), headers=_ahead()) as r:
             st.status = r.status_code
             if r.status_code >= 400:
@@ -256,3 +260,32 @@ async def sim_stream(model: str, body: dict, st: StreamState) -> AsyncIterator[b
     yield _chunk("chatcmpl-sim", model, {}, usage={"prompt_tokens": st.input_tokens, "completion_tokens": st.output_tokens,
                                                    "total_tokens": st.input_tokens + st.output_tokens})
     yield b"data: [DONE]\n\n"
+
+
+async def test(provider: str) -> dict:
+    """Cheap connectivity check used by the Settings page: lists models, no tokens spent."""
+    if provider == "simulated":
+        return {"ok": bool(S.get("allow_simulated")), "detail": "built in"}
+    if not configured(provider):
+        return {"ok": False, "detail": "not configured"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as c:
+            if provider == "anthropic":
+                r = await c.get(S.get("anthropic_base_url").rstrip("/") + "/v1/models", headers=_ahead())
+            else:
+                base, key = OPENAI_COMPAT[provider]()
+                r = await c.get(f"{base}/models", headers={"Authorization": f"Bearer {key}"})
+        if r.status_code == 200:
+            try:
+                n = len(r.json().get("data") or r.json().get("models") or [])
+            except ValueError:
+                n = 0
+            return {"ok": True, "detail": f"connected, {n} models visible" if n else "connected"}
+        msg = ""
+        try:
+            msg = (r.json().get("error") or {}).get("message", "") if isinstance(r.json().get("error"), dict) else str(r.json().get("error", ""))
+        except ValueError:
+            msg = r.text[:120]
+        return {"ok": False, "detail": f"HTTP {r.status_code} {msg}"[:200]}
+    except httpx.HTTPError as e:
+        return {"ok": False, "detail": f"{type(e).__name__}: {e}"[:200]}

@@ -31,26 +31,15 @@ def _b(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
+    """Boot-time settings only (things needed before the database is reachable).
+    Everything else — provider keys, email, sign-up policy, gateway limits — lives in the app's Settings page."""
     env: str = os.environ.get("KESTREL_ENV", "development")
     database_url: str = os.environ.get("DATABASE_URL", f"sqlite:///{ROOT / 'data' / 'kestrel.db'}")
     secret_key: str = os.environ.get("KESTREL_SECRET_KEY", "")
     host: str = os.environ.get("KESTREL_HOST", "127.0.0.1")
     port: int = int(os.environ.get("KESTREL_PORT", "8740"))
-    public_url: str = os.environ.get("KESTREL_PUBLIC_URL", "")
-    cookie_secure: bool = _b("KESTREL_COOKIE_SECURE", False)
-    session_hours: int = int(os.environ.get("KESTREL_SESSION_HOURS", "12"))
-    seed_demo: bool = _b("KESTREL_SEED_DEMO", True)
-    scout_interval_minutes: int = int(os.environ.get("KESTREL_SCOUT_INTERVAL_MIN", "360"))
-    gateway_rpm_default: int = int(os.environ.get("KESTREL_GATEWAY_RPM", "120"))
-    upstream_timeout_s: float = float(os.environ.get("KESTREL_UPSTREAM_TIMEOUT", "120"))
-    # Upstream providers (any that are unset are simply unavailable)
-    openai_api_key: str = os.environ.get("OPENAI_API_KEY", "")
-    anthropic_api_key: str = os.environ.get("ANTHROPIC_API_KEY", "")
-    openrouter_api_key: str = os.environ.get("OPENROUTER_API_KEY", "")
-    google_api_key: str = os.environ.get("GEMINI_API_KEY", "")
-    ollama_url: str = os.environ.get("OLLAMA_URL", "")
-    helper_model: str = os.environ.get("KESTREL_HELPER_MODEL", "claude-sonnet-5-5")
-    allow_simulated_provider: bool = _b("KESTREL_ALLOW_SIM", True)
+    seed_demo: bool = _b("KESTREL_SEED_DEMO", False)
+    disable_scheduler: bool = _b("KESTREL_DISABLE_SCHEDULER", False)
     log_level: str = os.environ.get("KESTREL_LOG_LEVEL", "INFO")
     extra: dict = field(default_factory=dict)
 

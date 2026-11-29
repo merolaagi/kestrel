@@ -32,5 +32,5 @@ if lsof -ti tcp:"$PORT" >/dev/null 2>&1; then
 fi
 
 echo "Kestrel $(cat VERSION) on http://$HOST:$PORT"
-[ -f data/initial_credentials.txt ] && echo "First sign-in details: data/initial_credentials.txt"
+echo "First visit? Open the site to create the owner account."
 exec uvicorn app.main:app --host "$HOST" --port "$PORT" --proxy-headers --forwarded-allow-ips="127.0.0.1" --no-server-header

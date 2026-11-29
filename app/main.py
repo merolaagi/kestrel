@@ -15,12 +15,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .accounts import router as accounts
 from .api import api
 from .config import ROOT, settings
 from .db import SessionLocal, engine
 from .gateway.router import router as gateway
 
-__version__ = "1.0.0"  # keep in sync with VERSION
+__version__ = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() else "dev"
 log = logging.getLogger("kestrel")
 STATIC = ROOT / "static"
 
@@ -35,16 +36,23 @@ def migrate() -> None:
 
 
 async def scout_loop() -> None:
+    """Reads its interval from Settings each cycle, so changes apply without a restart."""
+    from . import settings_store as S
     from .agents import scout
-    await asyncio.sleep(5)
+    await asyncio.sleep(10)
+    last = 0.0
     while True:
-        try:
-            with SessionLocal() as db:
-                ar = await asyncio.to_thread(scout.run, db, None)
-                log.info("scheduled scout: %s", ar.summary)
-        except Exception:  # noqa: BLE001
-            log.exception("scheduled scout failed")
-        await asyncio.sleep(max(5, settings.scout_interval_minutes) * 60)
+        every = int(S.get("scout_interval_min"))
+        if every > 0 and time.monotonic() - last >= every * 60:
+            last = time.monotonic()
+            try:
+                with SessionLocal() as db:
+                    if db.scalar(text("select count(*) from companies")):
+                        ar = await asyncio.to_thread(scout.run, db, None)
+                        log.info("scheduled scout: %s", ar.summary)
+            except Exception:  # noqa: BLE001
+                log.exception("scheduled scout failed")
+        await asyncio.sleep(30)
 
 
 @asynccontextmanager
@@ -53,7 +61,7 @@ async def lifespan(app: FastAPI):
     migrate()
     from .seed import bootstrap
     bootstrap()
-    task = asyncio.create_task(scout_loop()) if settings.scout_interval_minutes > 0 else None
+    task = asyncio.create_task(scout_loop()) if not settings.disable_scheduler else None
     log.info("Kestrel %s ready on %s:%s (%s)", __version__, settings.host, settings.port, settings.env)
     yield
     if task:
@@ -84,7 +92,7 @@ def create_app() -> FastAPI:
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
                 "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-        if settings.cookie_secure:
+        if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
             resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if request.url.path.startswith(("/api", "/v1")):
             log.info("%s %s %s %dms rid=%s", request.method, request.url.path, resp.status_code,
@@ -113,6 +121,7 @@ def create_app() -> FastAPI:
         except Exception as e:  # noqa: BLE001
             return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
 
+    app.include_router(accounts)
     app.include_router(api)
     app.include_router(gateway)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")

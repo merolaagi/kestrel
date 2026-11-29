@@ -3,7 +3,8 @@ import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="kestrel-test-")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.db"
-os.environ["KESTREL_SCOUT_INTERVAL_MIN"] = "0"
+os.environ["KESTREL_DISABLE_SCHEDULER"] = "true"
+os.environ["KESTREL_SEED_DEMO"] = "true"
 os.environ["KESTREL_OWNER_EMAIL"] = "owner@test.local"
 os.environ["KESTREL_OWNER_PASSWORD"] = "owner-password-123"
 os.environ["KESTREL_DEMO_PASSWORD"] = "demo-password-123"

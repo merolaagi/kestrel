@@ -14,7 +14,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select
 
-from ..config import settings
+from .. import settings_store as S
 from ..db import SessionLocal
 from ..models import TASK_TYPES, ApiKey, Budget, ModelPrice, Person, Policy, UsageEvent, utcnow
 from ..pricing import TIER_ORDER, cost
@@ -160,7 +160,7 @@ async def chat(request: Request):
                        "task_tag_required")
         if task not in TASK_TYPES:
             task = "other"
-        ok, retry = limiter.allow(k.id, k.rpm_limit or settings.gateway_rpm_default)
+        ok, retry = limiter.allow(k.id, k.rpm_limit or int(S.get("gateway_rpm")))
         if not ok:
             return JSONResponse({"error": {"message": "Rate limit reached for this key", "type": "rate_limit_error",
                                            "code": "rate_limited"}}, status_code=429, headers={"Retry-After": str(retry)})
