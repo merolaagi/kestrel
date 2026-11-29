@@ -7,6 +7,7 @@ import logging
 import os
 import random
 import secrets
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session as DB
 
 from .config import ROOT, settings
 from .db import SessionLocal
-from .models import (Budget, Company, Department, Outcome, Person, Policy, RoiGoal, UsageEvent, utcnow)
+from .models import (Budget, Build, Company, Department, Outcome, Person, Policy, RoiGoal, UsageEvent, utcnow)
 from .pricing import ensure_catalog
 from .security import hash_password
 
@@ -45,6 +46,27 @@ PLATFORM_MODELS = {
     "claude_team": ["claude-sonnet-5-5", "claude-opus-5-5"],
     "gemini_workspace": ["gemini-2.5-flash", "gemini-2.5-pro"],
     "cursor": ["claude-sonnet-5-5", "gpt-5"],
+}
+
+# projects each kind of department builds: (name, kind, description, task type, visibility)
+PROJECTS = {
+    "engineering": [("Release notes writer", "agent", "Turns merged pull requests into customer-facing release notes.", "summarize", "company"),
+                    ("Test case generator", "agent", "Suggests unit tests for a diff.", "coding", "team"),
+                    ("Legacy code explainer", "agent", "Explains old modules before a refactor.", "coding", "private")],
+    "support": [("Ticket triage", "workflow", "Routes incoming tickets to billing, technical or other, with a draft reply.", "support", "company"),
+                ("Refund policy assistant", "agent", "Answers agents' refund questions from the policy handbook.", "support", "team"),
+                ("Escalation summariser", "agent", "Summarises a long ticket thread for a supervisor.", "summarize", "private")],
+    "sales": [("Account brief", "agent", "One-page brief on a prospect before a call.", "research", "company"),
+              ("Proposal drafter", "agent", "First draft of a proposal from call notes.", "drafting", "private")],
+    "marketing": [("Campaign copy studio", "app", "Drafts ad and email copy variants in the brand voice.", "drafting", "company"),
+                  ("Competitor watch", "workflow", "Weekly summary of competitors' announcements.", "research", "team")],
+    "finance": [("Invoice extractor", "workflow", "Pulls vendor, amount and due date from PDF invoices.", "data_extraction", "team"),
+                ("Variance explainer", "agent", "Explains budget-vs-actual variances in plain English.", "analysis", "private")],
+    "operations": [("Shift handover notes", "agent", "Summarises the shift log into a handover note.", "summarize", "company"),
+                   ("SOP assistant", "agent", "Answers questions from standard operating procedures.", "chat", "team")],
+    "legal": [("Clause comparer", "agent", "Compares a contract clause against our standard positions.", "analysis", "private")],
+    "hr": [("Policy Q&A", "agent", "Answers employee questions from the handbook.", "chat", "company"),
+           ("Job description writer", "agent", "Drafts job descriptions from a role brief.", "drafting", "team")],
 }
 
 # name, industry, size, maturity 0..1, days on AI, departments [(name, kind, headcount)]
@@ -172,6 +194,24 @@ def seed_demo(db: DB, force: bool = False, only: str | None = None) -> list[str]
                 creds.append(f"{role:<15} {em}  {demo_pw}")
         db.flush()
 
+        # ---- projects people built (only where AI has taken root)
+        from .engine.runner import simple_agent_graph
+        projects_by_dept = {}
+        if mat >= 0.4:
+            for d, ppl in people_by_dept.items():
+                plist = []
+                for pi, (pname, pkind, pdesc, ptask, pvis) in enumerate(PROJECTS.get(d.kind, [])):
+                    owner = ppl[min(len(ppl) - 1, 1 + pi)]
+                    b = Build(company_id=co.id, department_id=d.id, owner_id=owner.id, kind=pkind, name=pname,
+                              slug=f"{slug}-{_slug(pname)}"[:80], description=pdesc, visibility=pvis,
+                              status="published" if pvis != "private" else "draft",
+                              graph=simple_agent_graph("claude-sonnet-5-5", pdesc, []),
+                              created_at=now - timedelta(days=random.randint(10, min(60, days_on))))
+                    db.add(b)
+                    db.flush()
+                    plist.append((b, ptask))
+                projects_by_dept[d.id] = plist
+
         # ---- simulated usage: one aggregated row per person, day, platform and model
         platforms = ["gateway", "copilot", "chatgpt_enterprise", "claude_team", "gemini_workspace", "cursor"]
         for d, ppl in people_by_dept.items():
@@ -201,12 +241,22 @@ def seed_demo(db: DB, force: bool = False, only: str | None = None) -> list[str]
                         calls = max(1, int(random.gauss(6, 3) * intensity))
                         tin = int(calls * random.uniform(9000, 40000) * (2.5 if task == "coding" else 1))
                         tout = int(tin * random.uniform(0.15, 0.45))
+                        bid = None
+                        plist = projects_by_dept.get(d.id) or []
+                        if plist and random.random() < 0.35:
+                            b, ptask = random.choice(plist)
+                            # a project's busy days: launch weeks and the odd heavy batch run
+                            if b.visibility == "private" or random.random() < 0.6:
+                                bid, task, plat = b.id, ptask, "studio"
+                                model = random.choice(["claude-sonnet-5-5", "claude-haiku-5-5", "gpt-5-mini"])
+                                if (now - day).days % 17 == b.id % 17:
+                                    tin, tout = tin * 6, tout * 6
                         rows.append(dict(ts=day.replace(hour=random.randint(8, 18), minute=random.randint(0, 59)),
                                          company_id=co.id, department_id=d.id, person_id=p.id, platform=plat,
                                          provider={"c": "anthropic", "g": "openai"}.get(model[0], "google"), model=model,
                                          task_type=task, input_tokens=tin, output_tokens=tout,
                                          latency_ms=int(random.uniform(400, 4000)), bytes_in=tin * 4, bytes_out=tout * 4,
-                                         status="ok" if random.random() > 0.015 else "error", source="simulated"))
+                                         status="ok" if random.random() > 0.015 else "error", source="simulated", build_id=bid))
                 # outcomes
                 if mat >= 0.45 and random.random() < 0.7:
                     for _ in range(random.randint(1, 4)):
@@ -229,7 +279,28 @@ def seed_demo(db: DB, force: bool = False, only: str | None = None) -> list[str]
         r["cost_usd"] = cost(prices.get(r["model"]), r["input_tokens"], r["output_tokens"]) if r["status"] == "ok" else 0.0
     db.bulk_insert_mappings(UsageEvent, rows)
     db.flush()
-    from collections import defaultdict
+    # one Run per project, person and day, so project history matches the usage it caused
+    from .models import Run
+    runs = defaultdict(lambda: [0, 0, 0.0, 0, None])
+    for r in rows:
+        if r.get("build_id"):
+            k = (r["build_id"], r["person_id"], r["ts"].date())
+            x = runs[k]
+            x[0] += r["input_tokens"]; x[1] += r["output_tokens"]; x[2] += r["cost_usd"]; x[3] += r["status"] != "ok"; x[4] = r["ts"]
+    run_rows = [dict(build_id=b, person_id=p, company_id=None, trigger="chat", input="(simulated)", output="(simulated run)",
+                     status="error" if x[3] else "ok", error="Model returned an error" if x[3] else "", steps=[],
+                     input_tokens=x[0], output_tokens=x[1], cost_usd=round(x[2], 6), started_at=x[4], finished_at=x[4])
+                for (b, p, _), x in runs.items()]
+    if run_rows:
+        bco = {b.id: b.company_id for b in db.scalars(select(Build).where(Build.id.in_({r["build_id"] for r in run_rows})))}
+        for r in run_rows:
+            r["company_id"] = bco[r["build_id"]]
+        db.bulk_insert_mappings(Run, run_rows)
+        for bid, n in Counter(r["build_id"] for r in run_rows).items():
+            b = db.get(Build, bid)
+            b.run_count = n
+            b.last_run_at = max(r["started_at"] for r in run_rows if r["build_id"] == bid)
+    db.flush()
     spend30 = defaultdict(float)
     for r in rows:
         if r["ts"] >= now - timedelta(days=30):

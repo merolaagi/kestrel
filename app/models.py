@@ -137,6 +137,7 @@ class UsageEvent(Base):
     error: Mapped[str] = mapped_column(String(300), default="")
     source: Mapped[str] = mapped_column(String(20), default="gateway")  # gateway|import|simulated|studio|connector
     routed_from: Mapped[str] = mapped_column(String(120), default="")  # FinOps auto-routing: the model asked for
+    build_id: Mapped[int | None] = mapped_column(ForeignKey("builds.id", ondelete="SET NULL"), index=True)  # the project it served
 
 
 class Budget(Base):

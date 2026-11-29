@@ -53,7 +53,8 @@ def visible(db: DB, pr: Principal) -> list[Build]:
     if pr.role in ("owner", "company_admin", "analyst"):
         return rows
     return [b for b in rows if b.owner_id == p.id or b.visibility in ("company", "public") or
-            (b.visibility == "team" and b.department_id == p.department_id)]
+            (b.visibility == "team" and b.department_id == p.department_id) or
+            (pr.role == "dept_head" and b.department_id == p.department_id)]
 
 
 def similar(db: DB, pr: Principal, text: str, exclude_id: int | None = None, k: int = 3) -> list[dict]:

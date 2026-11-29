@@ -2,6 +2,24 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Inside a department (v2.3)
+
+Departments → **Inside a department** shows a full profile for each department:
+- Adoption, tokens, spend against budget, value against the goal, projects, Academy progress, top models and the main kinds of work.
+- A **stock-style usage chart**. Each day has a box and whiskers for how much each active person used (lightest user, middle half, median, heaviest user). Bars underneath show the day's total, with peaks marked and value days flagged.
+- **Click anywhere on the chart** to lay that day's story over it:
+  - tokens hour by hour, with the hours that had project runs highlighted
+  - what the tokens were for, and which models
+  - which projects used them, linked when you may open them
+  - direct chat and API calls that weren't tied to any project
+  - whether anything came of it: value logged that day or just after, successful runs, versions saved, failures
+- Every model call now records the project it served, so a peak can be traced to the project behind it.
+
+Privacy:
+- Owners choose a project's visibility: private, team, company or public. A project you may not open shows as "a private agent" with no name and no link.
+- Company admins, and now the department's head, can open every project in the department.
+- People are named only for viewers who may name individuals.
+
 ## Together: crew, channels, Academy (v2.2)
 
 Kestrel is built to be the tutor for a company that has bought AI and is struggling to use it well.
@@ -176,6 +194,14 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.3.0:**
+  - Department profile, the stock-style usage chart and the click-anywhere day overlay.
+  - Usage is attributed to projects (migration 0006).
+  - Department heads can open all of their department's projects.
+  - The demo companies now have projects with runs.
+  - Scout no longer files a low-adoption finding for a department that had a kick-start this month.
+  - 70 tests.
 
 - **2.2.2:** `python -m app.seed --add-sample` adds Harbor & Pine from the command line and prints its sign-ins. It works with or without the demo fleet.
 

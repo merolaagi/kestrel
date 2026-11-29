@@ -15,6 +15,13 @@ from .analytics import month_key, mtd_spend_for_dept
 log = logging.getLogger("kestrel.governance")
 
 
+import contextvars
+
+CURRENT_BUILD: contextvars.ContextVar[int | None] = contextvars.ContextVar("kestrel_build", default=None)
+"""The project (build) a model call is made for, set while a build runs or an app is generated. Usage events carry it,
+so a spike in tokens can be traced back to the project that caused it."""
+
+
 class Blocked(Exception):
     def __init__(self, status: int, code: str, message: str):
         super().__init__(message)
@@ -71,7 +78,8 @@ def record(person: Person | None, company_id: int | None, model: str, provider: 
                           provider=provider, model=model, task_type=task, input_tokens=tin, output_tokens=tout,
                           cost_usd=c, latency_ms=ms, bytes_in=bytes_in, bytes_out=bytes_out, status=status,
                           request_id=request_id or "kst-" + uuid.uuid4().hex[:16], error=error[:300],
-                          source="gateway" if platform == "gateway" else "studio", routed_from=routed_from))
+                          source="gateway" if platform == "gateway" else "studio", routed_from=routed_from,
+                          build_id=CURRENT_BUILD.get()))
         db.commit()
         return c
     except Exception:  # noqa: BLE001

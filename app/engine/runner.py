@@ -420,6 +420,7 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
     trace: list = []
     ex = Execution(person, b.company_id, trace)
     status, output, error, outputs = "ok", "", "", []
+    tok = G.CURRENT_BUILD.set(b.id)
     try:
         if b.kind == "app" and not (b.graph or {}).get("nodes"):
             raise GraphError("This app has no agent attached; its page calls the agent you link to it")
@@ -430,6 +431,8 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
         status, error = "error", str(e)
     except Exception as e:  # noqa: BLE001
         status, error = "error", f"{type(e).__name__}: {e}"
+    finally:
+        G.CURRENT_BUILD.reset(tok)
     with SessionLocal() as db:
         r = db.get(Run, run.id)
         r.status, r.output, r.error, r.steps = status, output, error[:2000], trace

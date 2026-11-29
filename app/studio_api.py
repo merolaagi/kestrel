@@ -39,7 +39,8 @@ def can_view(pr: Principal, b: Build) -> bool:
     if b.company_id != pr.person.company_id:
         return False
     return (pr.role in ("company_admin", "analyst") or b.owner_id == pr.id or b.visibility == "company"
-            or (b.visibility == "team" and b.department_id == pr.person.department_id))
+            or (b.visibility == "team" and b.department_id == pr.person.department_id)
+            or (pr.role == "dept_head" and b.department_id == pr.person.department_id))  # heads see all their team's work
 
 
 def can_edit(pr: Principal, b: Build) -> bool:
@@ -591,6 +592,7 @@ async def gen_app(bid: int, body: GenAppIn, pr: Principal = Depends(current), db
     b = _build(db, pr, bid, edit=True)
     if b.kind != "app":
         raise HTTPException(400, "Only app builds have a page")
+    tok = G.CURRENT_BUILD.set(b.id)
     try:
         html, rep = await architect.generate_app(db.get(Person, pr.id), b.name, body.prompt,
                                                  G.pick_model(body.model or None, "architect_model"), b.app_html)
@@ -598,6 +600,8 @@ async def gen_app(bid: int, body: GenAppIn, pr: Principal = Depends(current), db
         raise HTTPException(e.status, e.message)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    finally:
+        G.CURRENT_BUILD.reset(tok)
     b.app_html = html
     b.version += 1
     _snapshot(db, b, pr.id, f"generated: {body.prompt[:200]}")

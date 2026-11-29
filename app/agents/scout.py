@@ -112,7 +112,8 @@ def run(db: DB, triggered_by: int | None = None) -> AgentRun:
                                    body=(f"${m['facts']['simple_on_frontier_usd']:,.2f} in 30 days went to frontier-priced models for "
                                          "summaries, translation, chat and extraction. Economy models usually do these well at a "
                                          "fraction of the price. Suggest a default economy model for those task tags."))
-                if m["headcount"] >= 5 and m["signals"]["adoption"] < 35:
+                kicked = db.scalar(select(Finding.id).where(Finding.dedupe_key == f"kickstart:{dept.id}:{mk}"))
+                if m["headcount"] >= 5 and m["signals"]["adoption"] < 35 and not kicked:  # a kick-start this month covers it
                     filed += _file(db, seen, **base, severity="info", kind="low_adoption",
                                    dedupe_key=f"low_adoption:{dept.id}:{mk}",
                                    title=f"Only {m['signals']['adoption']}% of {dept.name} at {co.name} uses AI",
