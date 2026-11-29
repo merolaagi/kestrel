@@ -31,7 +31,7 @@ Kestrel is built to be the tutor for a company that has bought AI and is struggl
   - Frontier-model overspend in Marketing.
   - Customer data pasted into prompts with no policy, and four unapproved AI tools.
   - Two teams who built the same agent.
-  - The crew has already started working on it in #ai-command, #ai-rollout, #ai-ideas and #ai-risk. Sign in as `admin@harbor.demo`.
+  - The crew has already started working on it in #ai-command, #ai-rollout, #ai-ideas and #ai-risk. Sign in as `admin@harbor.demo`. To add it to a running install: `.venv/bin/python -m app.seed --add-sample`, or as the owner, **Settings → Load demo fleet**.
 
 ## Studio (v2)
 
@@ -176,6 +176,8 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.2.2:** `python -m app.seed --add-sample` adds Harbor & Pine from the command line and prints its sign-ins. It works with or without the demo fleet.
 
 - **2.2.1:**
   - Every company now gets #ai-command, #ai-rollout, #ai-ideas, #ai-risk and one channel per department the first time anyone opens Channels or Sync, with a welcome and a brief from the Conductor.

@@ -387,9 +387,22 @@ def bootstrap() -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--wipe-demo", action="store_true", help="delete the simulated companies and usage")
+    ap.add_argument("--add-sample", action="store_true", help="add Harbor & Pine, the sample struggling company, and print its sign-ins")
     a = ap.parse_args()
-    logging.basicConfig(level=logging.INFO)
-    if a.wipe_demo:
+    logging.basicConfig(level=logging.WARNING)
+    if a.add_sample:
+        from .main import migrate
+        migrate()
+        with SessionLocal() as db:
+            if db.scalar(select(Company.id).where(Company.name == STRUGGLING)):
+                print(f"{STRUGGLING} is already loaded. Sign in as admin@harbor.demo, or as the owner.")
+            else:
+                ensure_catalog(db)
+                os.environ.setdefault("KESTREL_DEMO_PASSWORD", secrets.token_urlsafe(10))
+                lines = seed_demo(db, force=True, only=STRUGGLING)
+                print(f"{STRUGGLING} added. Sign-ins:")
+                print("\n".join("  " + x for x in lines))
+    elif a.wipe_demo:
         with SessionLocal() as db:
             wipe_demo(db)
         print("Simulated demo data removed.")
