@@ -869,9 +869,15 @@ def swarm(pr: Principal = Depends(current), db: DB = Depends(get_db)):
         {"key": "echo", "name": "Echo", "role": "Notices when an idea has already been built and suggests reuse, fork, or a stated deviation.",
          "where": "AI engine, new builds", "stat": f"{count(eq)} duplicate hints"},
         {"key": "scout", "name": "Scout", "role": "Hawk-eye sweep: maturity, newcomers, kick-start plans, budget burn.",
-         "where": "Governance", "stat": f"{count(fq)} findings; last run {last_scout.finished_at.isoformat() if last_scout and last_scout.finished_at else 'never'}"},
+         "where": "Governance", "stat": f"{count(fq)} findings; last run {last_scout.finished_at.strftime('%b %d, %H:%M UTC') if last_scout and last_scout.finished_at else 'never'}"},
         {"key": "bystander", "name": "Bystander", "role": "Stands beside every page; nudges and answers questions from your data.",
          "where": "Every page", "stat": "always on"},
+        {"key": "finops", "name": "FinOps", "role": "Routes simple work to economy models when allowed, measures savings, flags spend spikes and idle keys.",
+         "where": "Gateway, Studio, Governance", "stat": f"{count(select(func.count(Finding.id)).where(Finding.agent == 'finops', *([Finding.company_id == cf] if cf else [])))} findings"},
+        {"key": "compliance", "name": "Compliance", "role": "Scans every prompt for personal data and secrets; logs, redacts or blocks per policy.",
+         "where": "Gateway, Studio", "stat": f"{count(select(func.count(Finding.id)).where(Finding.agent == 'compliance', *([Finding.company_id == cf] if cf else [])))} findings"},
+        {"key": "lookout", "name": "Lookout", "role": "Finds AI tools used outside the sanctioned ones, from DNS and proxy logs.",
+         "where": "Shadow AI", "stat": f"{count(select(func.count(Finding.id)).where(Finding.agent == 'lookout', *([Finding.company_id == cf] if cf else [])))} findings"},
     ]
 
 

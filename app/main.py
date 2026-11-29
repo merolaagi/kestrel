@@ -16,6 +16,8 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .accounts import router as accounts
+from .governance_api import api as governance, public as governance_public
+from .sso import router as sso
 from .integrations.routes import router as integrations
 from .studio_api import api as studio, apps as hosted_apps
 from .api import api
@@ -50,11 +52,21 @@ async def scout_loop() -> None:
             try:
                 with SessionLocal() as db:
                     if db.scalar(text("select count(*) from companies")):
+                        from . import finops, sentinels
                         ar = await asyncio.to_thread(scout.run, db, None)
                         log.info("scheduled scout: %s", ar.summary)
+                        for fn in (finops.run, sentinels.run_compliance, sentinels.run_lookout):
+                            r2 = await asyncio.to_thread(fn, db, None)
+                            log.info("scheduled %s: %s", r2.agent, r2.summary)
                         await post_new_findings(ar.started_at)
             except Exception:  # noqa: BLE001
                 log.exception("scheduled scout failed")
+        try:
+            from .governance_api import sync_all_due
+            if await sync_all_due():
+                log.info("vendor connectors synced")
+        except Exception:  # noqa: BLE001
+            log.exception("connector sync failed")
         try:
             from .studio_api import run_due_schedules
             n = await run_due_schedules()
@@ -143,6 +155,9 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
 
     app.include_router(accounts)
+    app.include_router(sso)
+    app.include_router(governance)
+    app.include_router(governance_public)
     app.include_router(studio)
     app.include_router(hosted_apps)
     app.include_router(integrations)

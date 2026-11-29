@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import re
 import secrets
-import threading
-import time
-from collections import defaultdict, deque
 from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -30,21 +27,19 @@ EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 # ------------------------------------------------------------------ small per-IP limiter for public endpoints
 class _IPLimit:
-    def __init__(self, per_hour: int):
-        self.n, self.hits, self.lock = per_hour, defaultdict(deque), threading.Lock()
+    """Per-IP hourly limit for public endpoints (Redis-backed when REDIS_URL is set)."""
+
+    def __init__(self, name: str, per_hour: int):
+        self.name, self.n = name, per_hour
 
     def check(self, ip: str) -> None:
-        now = time.monotonic()
-        with self.lock:
-            q = self.hits[ip]
-            while q and now - q[0] > 3600:
-                q.popleft()
-            if len(q) >= self.n:
-                raise HTTPException(429, "Too many attempts from your network. Try again later.")
-            q.append(now)
+        from .ratelimit import backend
+        ok, _ = backend.hit(f"ip:{self.name}:{ip}", self.n, 3600)
+        if not ok:
+            raise HTTPException(429, "Too many attempts from your network. Try again later.")
 
 
-signup_limit, mail_limit = _IPLimit(10), _IPLimit(10)
+signup_limit, mail_limit, login_limit = _IPLimit("signup", 10), _IPLimit("mail", 10), _IPLimit("login", 300)
 
 
 def _base(request: Request) -> str:
@@ -235,10 +230,12 @@ def verify(token: str, request: Request, db: DB = Depends(get_db)):
 class LoginIn(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=200)
+    code: str = Field("", max_length=20)
 
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, db: DB = Depends(get_db)):
+    login_limit.check(client_ip(request))
     p = db.scalar(select(Person).where(func.lower(Person.email) == body.email.strip().lower()))
     if p and p.locked_until and p.locked_until > utcnow():
         raise HTTPException(429, "Too many failed attempts. Try again in a few minutes.")
@@ -254,6 +251,20 @@ def login(body: LoginIn, request: Request, response: Response, db: DB = Depends(
         if p.signup_source == "signup" and p.email_verified_at is None:
             raise HTTPException(403, "Confirm your email first. We sent you a link when you signed up.")
         raise HTTPException(403, "This account is turned off. Ask your administrator.")
+    from .sso import password_login_blocked
+    if password_login_blocked(db, p):
+        raise HTTPException(403, {"message": "Your company signs in with single sign-on. Use 'Sign in with SSO'.", "sso": True})
+    if p.totp_enabled:
+        from . import totp
+        if not body.code:
+            raise HTTPException(401, {"message": "Enter the 6-digit code from your authenticator app.", "needs_2fa": True})
+        if not totp.check_login(p, body.code):
+            p.failed_logins += 1
+            if p.failed_logins >= 5:
+                p.locked_until, p.failed_logins = utcnow() + timedelta(minutes=15), 0
+            audit(db, None, "auth.2fa_failed", "person", p.id, ip=client_ip(request), company_id=p.company_id)
+            db.commit()
+            raise HTTPException(401, {"message": "That code didn't work. Try the next one, or a recovery code.", "needs_2fa": True})
     p.failed_logins, p.locked_until = 0, None
     token, s = create_session(db, p, request)
     audit(db, Principal(p), "auth.login", "person", p.id, ip=client_ip(request))

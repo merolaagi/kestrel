@@ -42,6 +42,34 @@ Kestrel is a company AI platform. People describe a job in the **AI engine**; **
 
 Everything the Studio runs goes through the same governance as the gateway: company model policy, department hard caps and per-person metering.
 
+## Governance swarm (v2.1)
+
+- **FinOps.**
+  - With auto-routing on, simple work (summarize, translation, chat, data_extraction) asked of a frontier model goes to the cheapest economy model from the same provider, or to your own mapping.
+  - Responses carry `X-Kestrel-Routed-From`, and each routed call records what it saved.
+  - The agent flags remaining savings (approving turns routing on), spend spikes (over 3× a department's usual day) and idle keys (approving revokes them).
+- **Compliance.**
+  - Every prompt is scanned before it leaves: emails, phone numbers, Luhn-checked card numbers, SSNs, IBANs, API keys and private keys.
+  - Policy per company: off, log, redact or block. Events record the kinds found and the action taken, never the data.
+  - The agent flags departments with repeated events and proposes redaction.
+- **Lookout (shadow AI).**
+  - Upload or push DNS and proxy logs (Pi-hole/dnsmasq, CSV, JSON lines, proxy lines) with a per-company ingest token. Only lines that match about 60 known AI services are kept.
+  - Mark each tool sanctioned or blocked. Lookout flags unsanctioned tools used by three or more people or devices.
+- **Vendor connectors.** Daily usage from the OpenAI Admin API (by model, project, user and key; users matched to people by email) and the Anthropic Admin API (by model, workspace and key). Vendor ids can be mapped to departments. Re-syncing replaces rows rather than duplicating them.
+- **Single sign-on.**
+  - OpenID Connect per company: Okta, Entra ID, Google Workspace, Auth0, Keycloak.
+  - PKCE, state and nonce; the ID token is verified against the provider's keys.
+  - Optional auto-provisioning. Optional enforcement turns password sign-in off for those domains; the owner keeps a password as a break-glass.
+- **Two-factor sign-in.** TOTP that works with any authenticator app, with replay protection and 10 single-use recovery codes. Companies can require it.
+- **Redis rate limits.** Set `REDIS_URL` so per-key and per-IP limits hold across several workers. Without it, limits are per process.
+
+## Connect Slack and Teams
+
+1. **Settings → Slack & Teams:** paste the Slack bot token and signing secret, and the Teams bot app ID and client secret. Set the Public URL to `https://kestrel.fueldeskpro.com`.
+2. **Slack:** on **Integrations**, open *Slack app manifest*, create the app from it at api.slack.com/apps, and install it.
+3. **Teams:** create an Azure Bot whose messaging endpoint is the URL shown on **Integrations**, then upload the downloaded Teams app package in Teams.
+4. **Integrations → This company:** add your Slack workspace ID and Microsoft 365 tenant ID, plus the alert webhooks.
+
 
 - **Gateway** (OpenAI-compatible, `/v1/chat/completions` and `/v1/models`): personal keys, routing to Anthropic, OpenAI, Gemini, OpenRouter, Ollama or the built-in simulator. Streaming is supported. Every call is metered: model, tokens, cost, latency, bytes and kind of work.
 - **Governance**: per-company model policy (allow and block lists, highest tier, required task tags), per-department monthly budgets with soft or hard caps, per-key rate limits.
@@ -107,17 +135,23 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Load or remove the demo fleet: Settings → Demo fleet (or `.venv/bin/python -m app.seed --wipe-demo`)
 - Rate limits are per process. Run one worker, or move the limiter to Redis before scaling out.
 
-## Next (v2)
+## Next
 
-- Vendor API connectors (OpenAI and Anthropic admin usage APIs, Copilot, Gemini) instead of CSV.
-- Network-level discovery of unsanctioned AI tools.
-- FinOps agent: automatic routing to cheaper models.
-- Compliance agent: PII and data-leak checks.
-- SSO (SAML/OIDC), two-factor sign-in.
-- Redis-backed rate limits.
+- Streaming replies in the AI engine.
+- Microsoft Purview and Google DLP integration.
+- SAML for identity providers that do not offer OIDC.
+- More vendor connectors (Gemini, Azure OpenAI, Bedrock).
+- Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
 
+- **2.1.0:**
+  - FinOps auto-routing and agent; compliance scanning and agent.
+  - Shadow-AI discovery (Lookout) with log upload and push.
+  - OpenAI and Anthropic usage connectors.
+  - OIDC single sign-on, TOTP two-factor sign-in, Redis rate limits.
+  - "Run the governance swarm" button.
+  - Migration 0004; 54 tests.
 - **2.0.0:**
   - The AI engine with Architect and Echo.
   - The Builder canvas: AgentLab-style blocks, six tools, routers, guards and critics.

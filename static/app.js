@@ -17,6 +17,10 @@ const PAGES = {
   directory: ['owner', 'company_admin', 'dept_head'],
   settings: ['owner'],
   integrations: ['owner', 'company_admin'],
+  finops: ['owner', 'company_admin', 'dept_head', 'analyst'],
+  compliance: ['owner', 'company_admin', 'analyst'],
+  shadow: ['owner', 'company_admin'],
+  connectors: ['owner', 'company_admin'],
 };
 const ADMIN = r => r === 'owner' || r === 'company_admin';
 const MANAGER = r => ADMIN(r) || r === 'dept_head';
@@ -225,7 +229,7 @@ R.scout = () => guard($('#scoutBody'), async () => {
     ${m.departments.sort((a, b) => a.score - b.score).map(d => `<tr><td><b>${E(d.department)}</b><span class="sub">${d.active_people}/${d.headcount} active · ${E(d.kind)}</span></td><td>${stage(d.stage)}</td><td class="n">${d.score}</td>${spokes.map(s => `<td class="n">${d.signals[s.key]}</td>`).join('')}<td class="n">${d.days_on_ai}</td></tr>`).join('')}</table></div>`;
     setTimeout(() => { const r = $('#scRadar'); if (r) Ink.radar(r, { spokes, series: m.departments.slice(0, 6).map(d => ({ name: d.department, values: d.signals })) }); });
   } else mat = `<div class="card"><p>Pick a company in the header to see its maturity breakdown, or open <a href="#fleet" data-go="fleet">Fleet</a> for the hawk-eye view.</p></div>`;
-  el.innerHTML = `${admin ? `<div class="row"><button class="btn primary run" data-act="runScout">Run Scout now</button><span class="note">${runs[0] ? `Last run ${when(runs[0].finished_at || runs[0].started_at)}: ${E(runs[0].summary)}` : 'Scout also runs on a schedule.'}</span></div>` : ''}
+  el.innerHTML = `${admin ? `<div class="row"><button class="btn primary run" data-act="runScout">Run the governance swarm</button><span class="note">${runs[0] ? `Last run ${when(runs[0].finished_at || runs[0].started_at)}: ${E(runs[0].summary)}` : 'Scout also runs on a schedule.'}</span></div>` : ''}
   ${mat}<h2>Kick-start plans</h2>${ks.length ? ks.map(findingCard).join('') : empty('No open kick-start findings. Run Scout to refresh.')}`;
 });
 
@@ -415,7 +419,7 @@ const A = {
       S.named = { key: JSON.stringify([S.company, S.dept, S.days]), rows }; R.people(); } catch (e) { toast(e.message, true); }
   },
   hideNames: () => { S.named = null; R.people(); },
-  async runScout(el) { el.disabled = true; try { const r = await api('/api/agents/scout/run', { method: 'POST' }); toast(r.summary); R.scout(); Bystander.nudges(); } catch (e) { toast(e.message, true); } finally { el.disabled = false; } },
+  async runScout(el) { el.disabled = true; try { const r = await api('/api/agents/sweep', { method: 'POST' }); toast(Object.entries(r).map(([k, v]) => k + ': ' + v).join(' · ')); R.scout(); Bystander.nudges(); } catch (e) { toast(e.message, true); } finally { el.disabled = false; } },
   async decide(el) { el.disabled = true; try { const r = await api(`/api/findings/${el.dataset.id}/decide`, { method: 'POST', body: { decision: el.dataset.d } }); toast(r.result[0].toUpperCase() + r.result.slice(1)); refresh(); } catch (e) { toast(e.message, true); el.disabled = false; } },
   fStatus: el => { R.findings.status = el.dataset.s; R.findings(); },
   async revoke(el) { const v = await dialog('Revoke key', '<p>Apps using this key will stop working immediately. This cannot be undone.</p>', 'Revoke'); if (!v) return;
@@ -525,6 +529,8 @@ async function showLogin() {
   if (h.startsWith('#reset=')) return authView('reset');
   if (h === '#link-expired') return authView('signin', 'That link has expired or was already used. Sign in, or ask for a new one.', 'bad');
   if (h === '#welcome') return authView('signin', 'Email confirmed. Sign in to continue.', 'ok');
+  if (h === '#sso-failed') return authView('signin', 'Single sign-on did not complete. Try again, or ask your administrator.', 'bad');
+  if (h === '#sso-no-account') return authView('signin', 'Your company has not given you a Kestrel account yet. Ask your administrator.', 'bad');
   authView(AUTH.view || 'signin');
 }
 function authForm(id, fn) {
@@ -533,7 +539,14 @@ function authForm(id, fn) {
     try { await fn(f, e.target); } catch (er) { $('#loginErr').textContent = er.message; } finally { btn.disabled = false; } };
 }
 const enter = () => { history.replaceState(null, '', location.pathname); location.reload(); };
-authForm('#fSignin', async f => { await api('/api/auth/login', { method: 'POST', body: f }); enter(); });
+authForm('#fSignin', async f => {
+  try { await api('/api/auth/login', { method: 'POST', body: f }); enter(); }
+  catch (e) { if (e.data && e.data.needs_2fa) { $('#codeRow').hidden = false; $('#codeRow input').focus(); } if (e.data && e.data.sso) $('#ssoBtn').classList.add('primary'); throw e; } });
+$('#ssoBtn').onclick = async () => {
+  const email = ($('#fSignin [name=email]').value || '').trim();
+  if (!email.includes('@')) { $('#loginErr').textContent = 'Enter your work email first, then choose Sign in with SSO.'; return; }
+  try { const r = await api('/api/auth/sso/check?email=' + encodeURIComponent(email)); if (!r.sso) { $('#loginErr').textContent = 'Single sign-on is not set up for that email domain.'; return; }
+    location.href = '/api/auth/sso/start?email=' + encodeURIComponent(email); } catch (e) { $('#loginErr').textContent = e.message; } };
 authForm('#fSetup', async f => { const r = await api('/api/auth/setup', { method: 'POST', body: f });
   if (r.demo && r.demo.accounts) try { sessionStorage.setItem('kestrel.demo', JSON.stringify(r.demo.accounts)); } catch (_) { /* private mode */ }
   enter(); });
@@ -565,6 +578,7 @@ async function boot() {
     onShow: p => { S.page = p; if (R[p]) R[p](); Bystander.nudges(); },
     search: async qv => deptsOf(S.company).filter(d => d.name.toLowerCase().includes(qv)).slice(0, 5)
       .map(d => ({ title: d.name, sub: 'Department' + (d.company ? ' · ' + d.company : ''), go: () => { S.dept = d.id; drawScope(); S.shell.show('roi'); } })) });
+  if (S.me.must_enroll_2fa) { setTimeout(() => toast('Your company requires two-factor sign-in. Turn it on under Account.', true), 400); if (location.hash === '#engine') S.shell.show('account'); }
   let demo = null; try { demo = JSON.parse(sessionStorage.getItem('kestrel.demo') || 'null'); sessionStorage.removeItem('kestrel.demo'); } catch (_) { /* ignore */ }
   if (demo) showDemoAccounts(demo);
 }

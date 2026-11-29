@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DB
 
 from ..auth import Principal, audit
-from ..models import Budget, Department, Finding, RoiGoal, utcnow
+from ..models import Budget, Department, Finding, Policy, RoiGoal, utcnow
 from ..services.analytics import month_key
 
 
@@ -31,6 +31,41 @@ def apply(db: DB, pr: Principal, f: Finding) -> str:
     t = a.get("type")
     if not t:
         return "no action"
+    if t in ("enable_auto_route", "revoke_keys", "set_pii_mode", "sanction_tool"):
+        cid = a.get("company_id")
+        if not (pr.is_owner or (pr.role == "company_admin" and pr.person.company_id == cid)):
+            raise HTTPException(403, "Only a company admin can approve this")
+        if t in ("enable_auto_route", "set_pii_mode"):
+            pol = db.scalar(select(Policy).where(Policy.company_id == cid))
+            if pol is None:
+                pol = Policy(company_id=cid)
+                db.add(pol)
+            if t == "enable_auto_route":
+                pol.auto_route = True
+                done = "auto-routing of simple tasks to economy models is on"
+            else:
+                pol.pii_mode = a.get("mode", "redact") if a.get("mode") in ("log", "redact", "block") else "redact"
+                done = f"sensitive-data policy set to {pol.pii_mode}"
+        elif t == "sanction_tool":
+            from ..models import SanctionedTool
+            st = db.scalar(select(SanctionedTool).where(SanctionedTool.company_id == cid, SanctionedTool.tool == a.get("tool")))
+            if st is None:
+                db.add(SanctionedTool(company_id=cid, tool=a.get("tool", "")[:80], status="sanctioned"))
+            else:
+                st.status = "sanctioned"
+            done = f"{a.get('tool')} marked sanctioned"
+        else:
+            from ..models import ApiKey, Person, utcnow as _now
+            n = 0
+            for kid in a.get("key_ids") or []:
+                k = db.get(ApiKey, kid)
+                owner = db.get(Person, k.person_id) if k else None
+                if k and owner and owner.company_id == cid and k.revoked_at is None:
+                    k.revoked_at, n = _now(), n + 1
+            done = f"revoked {n} idle keys"
+        f.status, f.decided_by, f.decided_at = "applied", pr.id, utcnow()
+        audit(db, pr, "finding.apply", "finding", f.id, {"action": a, "result": done}, company_id=cid)
+        return done
     dept = db.get(Department, a.get("department_id"))
     if dept is None or not pr.can_manage_dept(dept):
         raise HTTPException(403, "You cannot change this department")

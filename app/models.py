@@ -64,7 +64,11 @@ class Person(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime)
-    signup_source: Mapped[str] = mapped_column(String(20), default="admin")  # setup|signup|admin|seed
+    signup_source: Mapped[str] = mapped_column(String(20), default="admin")  # setup|signup|admin|seed|sso
+    totp_secret: Mapped[str] = mapped_column(Text, default="")  # encrypted
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_last_step: Mapped[int] = mapped_column(Integer, default=0)
+    recovery_codes: Mapped[list] = mapped_column(JSON, default=list)  # hashes, one use each
 
 
 class Session(Base):
@@ -131,7 +135,8 @@ class UsageEvent(Base):
     status: Mapped[str] = mapped_column(String(20), default="ok")  # ok|error|blocked
     request_id: Mapped[str] = mapped_column(String(40), default="")
     error: Mapped[str] = mapped_column(String(300), default="")
-    source: Mapped[str] = mapped_column(String(20), default="gateway")  # gateway|import|simulated
+    source: Mapped[str] = mapped_column(String(20), default="gateway")  # gateway|import|simulated|studio|connector
+    routed_from: Mapped[str] = mapped_column(String(120), default="")  # FinOps auto-routing: the model asked for
 
 
 class Budget(Base):
@@ -186,6 +191,10 @@ class Policy(Base):
     blocked_models: Mapped[list] = mapped_column(JSON, default=list)
     max_tier: Mapped[str] = mapped_column(String(20), default="frontier")
     require_task_tag: Mapped[bool] = mapped_column(Boolean, default=False)
+    auto_route: Mapped[bool] = mapped_column(Boolean, default=False)  # FinOps: simple tasks -> economy models
+    route_map: Mapped[dict] = mapped_column(JSON, default=dict)       # {"frontier-model": "economy-model"}
+    pii_mode: Mapped[str] = mapped_column(String(10), default="log")  # off|log|redact|block
+    require_2fa: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
@@ -442,3 +451,89 @@ class SeenEvent(Base):
     __tablename__ = "seen_events"
     id: Mapped[str] = mapped_column(String(120), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+
+# ====================================================================== v2.1 governance
+class Connector(Base):
+    """Pulls usage from a vendor's admin API (OpenAI, Anthropic) so usage outside the gateway is counted."""
+    __tablename__ = "connectors"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    vendor: Mapped[str] = mapped_column(String(20))  # openai|anthropic
+    name: Mapped[str] = mapped_column(String(120), default="")
+    admin_key: Mapped[str] = mapped_column(Text)  # encrypted
+    key_map: Mapped[dict] = mapped_column(JSON, default=dict)  # vendor key/user/project id -> department id
+    discovered: Mapped[dict] = mapped_column(JSON, default=dict)  # ids seen on the last sync, for mapping
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_status: Mapped[str] = mapped_column(String(300), default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ShadowHit(Base):
+    """AI tool traffic seen in DNS/proxy logs, aggregated per day, domain and client."""
+    __tablename__ = "shadow_hits"
+    __table_args__ = (UniqueConstraint("company_id", "day", "domain", "client"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    domain: Mapped[str] = mapped_column(String(200))
+    tool: Mapped[str] = mapped_column(String(80))
+    client: Mapped[str] = mapped_column(String(200))  # email, hostname or IP as the log gives it
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    hits: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(40), default="upload")
+
+
+class SanctionedTool(Base):
+    __tablename__ = "sanctioned_tools"
+    __table_args__ = (UniqueConstraint("company_id", "tool"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    tool: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20), default="sanctioned")  # sanctioned|blocked
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+
+class IngestToken(Base):
+    """Per-company token so a log shipper can push DNS/proxy lines without a session."""
+    __tablename__ = "ingest_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    prefix: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class ComplianceEvent(Base):
+    """Sensitive data spotted in a prompt, and what the policy did about it. Never stores the data itself."""
+    __tablename__ = "compliance_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    platform: Mapped[str] = mapped_column(String(40), default="gateway")
+    model: Mapped[str] = mapped_column(String(120), default="")
+    kinds: Mapped[dict] = mapped_column(JSON, default=dict)  # {"email": 2, "card": 1}
+    action: Mapped[str] = mapped_column(String(10), default="log")  # log|redact|block
+
+
+class SSOConfig(Base):
+    """OpenID Connect sign-in for one company (Okta, Entra ID / Azure AD, Google Workspace, Auth0…)."""
+    __tablename__ = "sso_configs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), unique=True)
+    issuer: Mapped[str] = mapped_column(String(300))
+    client_id: Mapped[str] = mapped_column(String(300))
+    client_secret: Mapped[str] = mapped_column(Text, default="")  # encrypted
+    domains: Mapped[list] = mapped_column(JSON, default=list)  # email domains that use this SSO
+    auto_provision: Mapped[bool] = mapped_column(Boolean, default=True)
+    default_role: Mapped[str] = mapped_column(String(20), default="member")
+    enforce: Mapped[bool] = mapped_column(Boolean, default=False)  # password sign-in off for these domains
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

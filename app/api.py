@@ -81,6 +81,13 @@ def change_email(body: EmailChangeIn, request: Request, pr: Principal = Depends(
     return {"ok": True}
 
 
+def _needs_2fa(db: DB, p: Person) -> bool:
+    if p.totp_enabled or not p.company_id:
+        return False
+    pol = db.scalar(select(Policy).where(Policy.company_id == p.company_id))
+    return bool(pol and pol.require_2fa and p.signup_source != "sso")
+
+
 @api.get("/me")
 def me(pr: Principal = Depends(current), db: DB = Depends(get_db)):
     p = pr.person
@@ -90,6 +97,7 @@ def me(pr: Principal = Depends(current), db: DB = Depends(get_db)):
             "company": {"id": co.id, "name": co.name} if co else None,
             "department": {"id": de.id, "name": de.name} if de else None,
             "csrf": pr.session.csrf, "helper_llm": llm.available(), "email_enabled": mailer.enabled(),
+            "two_factor": bool(p.totp_enabled), "must_enroll_2fa": _needs_2fa(db, p),
             "providers": {pv: P.configured(pv) for pv in ("anthropic", "openai", "google", "openrouter", "ollama", "simulated")},
             "can": {"name_individuals": pr.can_name_individuals(de) if pr.role == "dept_head" else pr.can_name_individuals(),
                     "manage": pr.role in MANAGERS, "admin": pr.role in ADMINS, "owner": pr.is_owner}}
@@ -514,6 +522,10 @@ class PolicyIn(BaseModel):
     blocked_models: list[str] = []
     max_tier: str = Field("frontier", pattern="^(local|economy|standard|frontier)$")
     require_task_tag: bool = False
+    auto_route: bool = False
+    route_map: dict = {}
+    pii_mode: str = Field("log", pattern="^(off|log|redact|block)$")
+    require_2fa: bool = False
 
 
 @api.get("/policies/{company_id}")
@@ -521,9 +533,11 @@ def get_policy(company_id: int, pr: Principal = Depends(current), db: DB = Depen
     _company(db, pr, company_id)
     p = db.scalar(select(Policy).where(Policy.company_id == company_id))
     if p is None:
-        return {"exists": False, "allowed_models": [], "blocked_models": [], "max_tier": "frontier", "require_task_tag": False}
+        return {"exists": False, "allowed_models": [], "blocked_models": [], "max_tier": "frontier", "require_task_tag": False,
+                "auto_route": False, "route_map": {}, "pii_mode": "log", "require_2fa": False}
     return {"exists": True, "allowed_models": p.allowed_models or [], "blocked_models": p.blocked_models or [],
-            "max_tier": p.max_tier, "require_task_tag": p.require_task_tag}
+            "max_tier": p.max_tier, "require_task_tag": p.require_task_tag, "auto_route": p.auto_route,
+            "route_map": p.route_map or {}, "pii_mode": p.pii_mode, "require_2fa": p.require_2fa}
 
 
 @api.put("/policies/{company_id}")
@@ -531,7 +545,7 @@ def put_policy(company_id: int, body: PolicyIn, request: Request, pr: Principal 
                db: DB = Depends(get_db)):
     _company(db, pr, company_id)
     known = {m for (m,) in db.execute(select(ModelPrice.model))}
-    bad = [m for m in body.allowed_models + body.blocked_models if m not in known]
+    bad = [m for m in body.allowed_models + body.blocked_models + list(body.route_map) + list(body.route_map.values()) if m not in known]
     if bad:
         raise HTTPException(400, f"Unknown models: {', '.join(bad)}")
     p = db.scalar(select(Policy).where(Policy.company_id == company_id))
@@ -540,6 +554,7 @@ def put_policy(company_id: int, body: PolicyIn, request: Request, pr: Principal 
         db.add(p)
     p.allowed_models, p.blocked_models = body.allowed_models, body.blocked_models
     p.max_tier, p.require_task_tag = body.max_tier, body.require_task_tag
+    p.auto_route, p.route_map, p.pii_mode, p.require_2fa = body.auto_route, body.route_map, body.pii_mode, body.require_2fa
     audit(db, pr, "policy.set", "company", company_id, body.model_dump(), ip=client_ip(request), company_id=company_id)
     db.commit()
     return {"ok": True}

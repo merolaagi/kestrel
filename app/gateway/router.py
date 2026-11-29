@@ -77,7 +77,7 @@ def _auth(request: Request):
 
 
 def _record(p: Person, k: ApiKey, model: str, provider: str, task: str, tin: int, tout: int, ms: int,
-            bytes_in: int, bytes_out: int, status: str, rid: str, error: str = "") -> None:
+            bytes_in: int, bytes_out: int, status: str, rid: str, error: str = "", routed_from: str = "") -> None:
     db = SessionLocal()
     try:
         mp = db.scalar(select(ModelPrice).where(ModelPrice.model == model))
@@ -85,7 +85,7 @@ def _record(p: Person, k: ApiKey, model: str, provider: str, task: str, tin: int
                           platform="gateway", provider=provider, model=model, task_type=task, input_tokens=tin,
                           output_tokens=tout, cost_usd=cost(mp, tin, tout) if status == "ok" else 0.0, latency_ms=ms,
                           bytes_in=bytes_in, bytes_out=bytes_out, status=status, request_id=rid, error=error[:300],
-                          source="gateway"))
+                          source="gateway", routed_from=routed_from))
         db.commit()
     except Exception:  # metering must never crash the response path, but it must be loud
         log.exception("failed to record usage event %s", rid)
@@ -149,7 +149,8 @@ async def chat(request: Request):
                        "task_tag_required")
         if task not in TASK_TYPES:
             task = "other"
-        ok, retry = limiter.allow(k.id, k.rpm_limit or int(S.get("gateway_rpm")))
+        from ..ratelimit import backend
+        ok, retry = backend.hit(f"key:{k.id}", k.rpm_limit or int(S.get("gateway_rpm")), 60)
         if not ok:
             return JSONResponse({"error": {"message": "Rate limit reached for this key", "type": "rate_limit_error",
                                            "code": "rate_limited"}}, status_code=429, headers={"Retry-After": str(retry)})
@@ -162,11 +163,32 @@ async def chat(request: Request):
     finally:
         db.close()
 
+    from .. import compliance, finops
+    routed_model, routed_from = finops.route(p.company_id, model, task)
+    if routed_from:
+        db = SessionLocal()
+        try:
+            alt = db.scalar(select(ModelPrice).where(ModelPrice.model == routed_model))
+            if alt is not None:
+                db.expunge(alt)
+                mp, model = alt, routed_model
+            else:
+                routed_from = ""
+        finally:
+            db.close()
+    try:
+        body["messages"] = compliance.screen(p, p.company_id, body["messages"], "gateway", model)
+    except compliance.ComplianceBlocked as cb:
+        _record(p, k, model, mp.provider, task, 0, 0, 0, len(raw), 0, "blocked", rid, "compliance: " + ",".join(cb.kinds))
+        return err(400, cb.message, "compliance_blocked")
+
     if not P.configured(mp.provider):
         return err(503, f"Provider '{mp.provider}' is not configured on this Kestrel server", "provider_unavailable", "server_error")
 
     t0 = time.monotonic()
     hdrs = {"X-Kestrel-Request-Id": rid}
+    if routed_from:
+        hdrs["X-Kestrel-Routed-From"] = routed_from
 
     if body.get("stream"):
         st = P.StreamState()
@@ -188,7 +210,7 @@ async def chat(request: Request):
                 tout = st.output_tokens or (P.est_tokens("x" * st.chars) if st.chars else 0)
                 tin = st.input_tokens or P.est_tokens(P.prompt_text(body["messages"]))
                 _record(p, k, model, mp.provider, task, tin, tout, int((time.monotonic() - t0) * 1000), len(raw),
-                        st.bytes_out, "ok" if st.status < 400 else "error", rid, st.error)
+                        st.bytes_out, "ok" if st.status < 400 else "error", rid, st.error, routed_from)
 
         return StreamingResponse(wrapped(), media_type="text/event-stream",
                                  headers={**hdrs, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -208,7 +230,7 @@ async def chat(request: Request):
     ms = int((time.monotonic() - t0) * 1000)
     tin = res.input_tokens or (P.est_tokens(P.prompt_text(body["messages"])) if res.status < 400 else 0)
     _record(p, k, model, mp.provider, task, tin, res.output_tokens, ms, len(raw), res.bytes_out,
-            "ok" if res.status < 400 else "error", rid, res.error)
+            "ok" if res.status < 400 else "error", rid, res.error, routed_from)
     if res.status < 400 and isinstance(res.body, dict):
         res.body["model"] = model
     return JSONResponse(res.body or {}, status_code=res.status, headers=hdrs)

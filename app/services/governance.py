@@ -57,7 +57,7 @@ def admit(person: Person, model: str) -> ModelPrice:
 
 def record(person: Person | None, company_id: int | None, model: str, provider: str, task: str, tin: int, tout: int,
            ms: int, platform: str, status: str = "ok", error: str = "", bytes_in: int = 0, bytes_out: int = 0,
-           api_key_id: int | None = None, request_id: str = "") -> float:
+           api_key_id: int | None = None, request_id: str = "", routed_from: str = "") -> float:
     """Write one usage event. Returns its cost. Never raises."""
     db = SessionLocal()
     try:
@@ -71,7 +71,7 @@ def record(person: Person | None, company_id: int | None, model: str, provider: 
                           provider=provider, model=model, task_type=task, input_tokens=tin, output_tokens=tout,
                           cost_usd=c, latency_ms=ms, bytes_in=bytes_in, bytes_out=bytes_out, status=status,
                           request_id=request_id or "kst-" + uuid.uuid4().hex[:16], error=error[:300],
-                          source="gateway" if platform == "gateway" else "studio"))
+                          source="gateway" if platform == "gateway" else "studio", routed_from=routed_from))
         db.commit()
         return c
     except Exception:  # noqa: BLE001

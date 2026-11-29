@@ -156,7 +156,14 @@ async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Re
 async def chat(person: Person, model: str, system: str, messages: list, tools: list | None = None,
                temperature: float | None = None, max_tokens: int | None = None, task: str = "chat",
                platform: str = "studio") -> Reply:
-    """Governed call: policy, hard budget cap and provider checks first (raises governance.Blocked), metered after."""
+    """Governed call: FinOps routing, compliance screening, policy, hard budget cap and provider checks first
+    (raises governance.Blocked), metered after."""
+    from .. import compliance, finops
+    model, routed_from = finops.route(person.company_id, model, task)
+    try:
+        messages = compliance.screen(person, None, messages, platform, model, system)
+    except compliance.ComplianceBlocked as e:
+        raise G.Blocked(400, "compliance_blocked", e.message)
     mp = G.admit(person, model)
     t0 = time.monotonic()
     fn = {"anthropic": _anthropic, "simulated": _simulated}.get(mp.provider, _openai)
@@ -169,7 +176,7 @@ async def chat(person: Person, model: str, system: str, messages: list, tools: l
     r.ms = int((time.monotonic() - t0) * 1000)
     r.model = model
     r.cost = G.record(person, None, model, mp.provider, task, r.input_tokens, r.output_tokens, r.ms, platform,
-                      bytes_in=len(json.dumps(messages)), bytes_out=len(r.text))
+                      bytes_in=len(json.dumps(messages)), bytes_out=len(r.text), routed_from=routed_from)
     return r
 
 

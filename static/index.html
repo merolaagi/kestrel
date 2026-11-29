@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kestrel · AI usage governance</title>
+<title>Kestrel · build with AI, governed</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/ink.css">
@@ -12,7 +12,7 @@
 
 <div id="login" class="login" hidden>
   <div class="login-card">
-    <div class="ink-brand"><b>Kestrel</b><small>AI usage governance</small></div>
+    <div class="ink-brand"><b>Kestrel</b><small>build with AI, governed</small></div>
     <div id="authMsg" class="auth-msg" hidden></div>
 
     <form id="fSetup" class="auth" data-view="setup" hidden>
@@ -29,7 +29,9 @@
       <h3>Sign in</h3>
       <label>Email<input name="email" type="email" required autocomplete="username"></label>
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <label id="codeRow" hidden>6-digit code or recovery code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20"></label>
       <button class="btn primary" type="submit">Sign in</button>
+      <button class="btn" type="button" id="ssoBtn">Sign in with SSO</button>
       <p class="links"><a href="#" data-view-go="forgot">Forgot password?</a><span id="toSignup"> · No account? <a href="#" data-view-go="signup">Create one</a></span></p>
     </form>
 
@@ -63,7 +65,7 @@
 
 <div id="app" hidden>
 <header class="ink-header">
-  <div class="ink-brand"><b>Kestrel</b><small>AI usage governance</small></div>
+  <div class="ink-brand"><b>Kestrel</b><small>build with AI, governed</small></div>
   <div class="scope">
     <select id="scCompany" aria-label="Company"></select>
     <select id="scDept" aria-label="Department"></select>
@@ -94,11 +96,15 @@
     <div class="grp">Governance</div>
     <a href="#scout" data-page="scout" data-icon="radar">Scout</a>
     <a href="#findings" data-page="findings" data-icon="decisions">Findings</a>
-    <a href="#audit" data-page="audit" data-icon="shield">Audit log</a>
+    <a href="#finops" data-page="finops" data-icon="finance">FinOps</a>
+    <a href="#compliance" data-page="compliance" data-icon="shield">Compliance</a>
+    <a href="#shadow" data-page="shadow" data-icon="search">Shadow AI</a>
+    <a href="#audit" data-page="audit" data-icon="reports">Audit log</a>
     <div class="grp">Gateway</div>
     <a href="#keys" data-page="keys" data-icon="plug">Keys</a>
     <a href="#quickstart" data-page="quickstart" data-icon="play">Quickstart</a>
     <a href="#policies" data-page="policies" data-icon="shield">Policies</a>
+    <a href="#connectors" data-page="connectors" data-icon="plug">Vendor connectors</a>
     <a href="#import" data-page="import" data-icon="inbox">Import usage</a>
     <div class="grp">Admin</div>
     <a href="#directory" data-page="directory" data-icon="grid">Directory</a>
@@ -123,6 +129,10 @@
     <section data-page="people" hidden><h1>People</h1><div id="peopleBody"></div></section>
     <section data-page="scout" hidden><h1>Scout</h1><p class="lede">The hawk-eye agent. It scores every department, spots who is new to AI, and proposes a kick-start. Nothing changes until a person approves.</p><div id="scoutBody"></div></section>
     <section data-page="findings" hidden><h1>Findings</h1><div id="findingsBody"></div></section>
+    <section data-page="finops" hidden><h1>FinOps</h1><div id="finBody"></div></section>
+    <section data-page="compliance" hidden><h1>Compliance</h1><div id="compBody"></div></section>
+    <section data-page="shadow" hidden><h1>Shadow AI</h1><div id="shadowBody"></div></section>
+    <section data-page="connectors" hidden><h1>Vendor connectors</h1><div id="connBody"></div></section>
     <section data-page="audit" hidden><h1>Audit log</h1><div id="auditBody"></div></section>
     <section data-page="keys" hidden><h1>Gateway keys</h1><div id="keysBody"></div></section>
     <section data-page="quickstart" hidden><h1>Quickstart</h1><div id="qsBody"></div></section>
@@ -150,5 +160,6 @@
 <script src="/static/ink.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/studio.js"></script>
+<script src="/static/govern.js"></script>
 </body>
 </html>
