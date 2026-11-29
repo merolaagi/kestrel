@@ -89,7 +89,9 @@ def _snapshot(db: DB, b: Build, by: int, note: str = "") -> None:
 def catalog(pr: Principal = Depends(current)):
     models = [{"model": m.model, "provider": m.provider, "tier": m.tier, "input_per_m": m.input_per_m,
                "output_per_m": m.output_per_m} for m in G.usable_models()]
-    return {"systems": SYSTEMS, "blocks": BLOCKS, "templates": TEMPLATES, "models": models,
+    from .engine.shelf import SHELF
+    templates = {**TEMPLATES, **{k: f"{g}: {n}" for k, g, n, _, _ in SHELF if k not in TEMPLATES}}
+    return {"systems": SYSTEMS, "blocks": BLOCKS, "templates": templates, "models": models,
             "default_model": llm.default_model(), "architect_model": llm.architect_model()}
 
 
@@ -141,7 +143,8 @@ async def create_build(db: DB, pr: Principal, body: BuildIn) -> Build:
     cid = _company_id(pr)
     _check_dup(db, pr, f"{body.name} {body.description} {body.instructions}", body)
     model = G.pick_model(body.model or None)
-    if body.template != "blank" and body.template in TEMPLATES:
+    from .engine import shelf as _shelf
+    if body.template != "blank" and (body.template in TEMPLATES or _shelf.get(body.template)):
         graph = template(body.template, model)
         if body.instructions:
             for n in graph["nodes"]:
@@ -255,6 +258,8 @@ def put_build(bid: int, body: BuildPatch, pr: Principal = Depends(current), db: 
             errs = validate(b.graph or {})
             if errs:
                 raise HTTPException(422, "Fix before publishing: " + "; ".join(errs))
+            from .lab_api import publish_checks
+            publish_checks(db, b)
         b.status = body.status
     if changed:
         b.version += 1
@@ -373,7 +378,9 @@ def _run_row(r: Run, names: dict | None = None, full: bool = False) -> dict:
          "output": r.output if full else r.output[:300], "error": r.error, "tokens": r.input_tokens + r.output_tokens,
          "cost": r.cost_usd, "started_at": r.started_at.isoformat(), "finished_at": r.finished_at.isoformat() if r.finished_at else None}
     if full:
-        d["steps"] = r.steps
+        st = r.state or {}
+        d.update({"steps": r.steps, "checkpoints": st.get("checkpoints") or [], "waiting": st.get("waiting"),
+                  "forked_from": r.forked_from, "graph": r.graph})
     return d
 
 

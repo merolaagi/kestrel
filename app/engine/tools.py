@@ -32,6 +32,9 @@ class Ctx:
     http: dict = field(default_factory=dict)  # {"allowed_domains": [...], "secret": name, "auth_header": "Authorization", "auth_prefix": "Bearer "}
     sub_agents: list = field(default_factory=list)  # build ids this node may call
     trace: list = field(default_factory=list)
+    extra: dict = field(default_factory=dict)  # name -> (async fn(args) -> str, description, schema): MCP and agent blocks
+    limits: dict = field(default_factory=dict)  # tool name -> calls allowed per run (0: no limit)
+    used: dict = field(default_factory=dict)  # tool name -> calls made
 
 
 def _clip(text: str, n: int = RESULT_LIMIT) -> str:
@@ -211,7 +214,7 @@ REGISTRY = {
 
 
 def schemas(names: list[str], ctx: Ctx | None = None) -> list[dict]:
-    out = []
+    out = [{"name": k, "description": d, "parameters": p} for k, (_, d, p) in (ctx.extra.items() if ctx else [])]
     for n in names:
         if n in REGISTRY:
             fn, desc, params = REGISTRY[n]
@@ -222,6 +225,15 @@ def schemas(names: list[str], ctx: Ctx | None = None) -> list[dict]:
 
 
 async def invoke(ctx: Ctx, name: str, args: dict) -> str:
+    lim = int(ctx.limits.get(name) or 0)
+    if lim and ctx.used.get(name, 0) >= lim:
+        return f"Refused: {name} may be called at most {lim} time(s) per run. Answer with what you have."
+    ctx.used[name] = ctx.used.get(name, 0) + 1
+    if name in ctx.extra:
+        try:
+            return _clip(await ctx.extra[name][0](args or {}))
+        except Exception as e:  # noqa: BLE001
+            return f"Error: {name} failed: {type(e).__name__}: {e}"
     if name not in REGISTRY:
         return f"Error: unknown tool {name}"
     fn, _, params = REGISTRY[name]

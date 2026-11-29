@@ -288,6 +288,8 @@ class Build(Base):
     forked_from_id: Mapped[int | None] = mapped_column(Integer)
     deviation_note: Mapped[str] = mapped_column(Text, default="")
     version: Mapped[int] = mapped_column(Integer, default=1)
+    gate: Mapped[dict | None] = mapped_column(JSON)  # release gate: {"on": bool, "min_score": 0..1}
+    monitor: Mapped[dict | None] = mapped_column(JSON)  # alert thresholds: {"error_pct", "p99_ms", "cost_day"}
     run_count: Mapped[int] = mapped_column(Integer, default=0)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -332,6 +334,10 @@ class Run(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # v2.4: the design that ran, and a checkpoint per block (Timeline, approvals, resume and fork)
+    graph: Mapped[dict | None] = mapped_column(JSON)
+    state: Mapped[dict | None] = mapped_column(JSON)
+    forked_from: Mapped[int | None] = mapped_column(Integer)
 
 
 class Conversation(Base):
@@ -646,3 +652,50 @@ class Certificate(Base):
     track: Mapped[str] = mapped_column(String(40))
     level: Mapped[int] = mapped_column(Integer)
     issued_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ====================================================================== v2.4 agent lab: memory, evaluation
+class AgentNote(Base):
+    """Long-term memory: notes an agent saved, found again by keyword overlap."""
+    __tablename__ = "agent_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    build_id: Mapped[int] = mapped_column(ForeignKey("builds.id", ondelete="CASCADE"), index=True)
+    node: Mapped[str] = mapped_column(String(40), default="")
+    scope: Mapped[str] = mapped_column(String(60), default="shared", index=True)  # shared | person:<id>
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EvalCase(Base):
+    """A test case in a dataset: an input, what a good answer contains, and criteria a model judge grades."""
+    __tablename__ = "eval_cases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    build_id: Mapped[int] = mapped_column(ForeignKey("builds.id", ondelete="CASCADE"), index=True)
+    dataset: Mapped[str] = mapped_column(String(80), default="default")
+    name: Mapped[str] = mapped_column(String(160), default="")
+    input: Mapped[str] = mapped_column(Text)
+    expect: Mapped[str] = mapped_column(Text, default="")  # one phrase per line; all must appear
+    judge: Mapped[str] = mapped_column(Text, default="")  # criteria for a model judge
+    label: Mapped[str] = mapped_column(String(10), default="good")  # good: reference answer; bad: an example to avoid
+    reference: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Study(Base):
+    """A run of a dataset against one design, or two (A/B), graded case by case."""
+    __tablename__ = "studies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    build_id: Mapped[int] = mapped_column(ForeignKey("builds.id", ondelete="CASCADE"), index=True)
+    dataset: Mapped[str] = mapped_column(String(80), default="default")
+    kind: Mapped[str] = mapped_column(String(10), default="single")  # single | ab
+    variant: Mapped[dict | None] = mapped_column(JSON)  # {"a": {...}, "b": {...}} what each side is
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    results: Mapped[list] = mapped_column(JSON, default=list)
+    score: Mapped[float | None] = mapped_column(Float)
+    score_b: Mapped[float | None] = mapped_column(Float)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)

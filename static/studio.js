@@ -50,6 +50,8 @@ function traceHtml(r) {
     ${s.arguments ? `<div class="mono small">${E(s.arguments)}</div>` : ''}${s.output ? `<details><summary>output</summary><div class="small pre">${E(s.output)}</div></details>` : ''}</li>`).join('')}</ol>` : empty('No steps recorded.')}`;
 }
 
+window.K.studioAPI = { ST, catalog, saveGraph: (...a) => saveGraph(...a), showErrors: (...a) => showErrors(...a), modelOptions: (...a) => modelOptions(...a), pollRun, traceHtml, md };
+
 // ================================================================== AI engine (chat home)
 let engineSeq = 0;
 R.engine = () => guard($('#engineBody'), async () => {
@@ -208,7 +210,7 @@ R.studio = () => guard($('#stuBody'), async () => {
     <div class="tabbar" id="stuTabs">${tabs.map(([k, l]) => `<button class="btn ${k === ST.tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div><div id="stuTab"></div>`;
   $('#stuTabs').querySelectorAll('button').forEach(t => t.onclick = () => { ST.tab = t.dataset.t; R.studio(); });
   if ($('#stuVis')) $('#stuVis').onchange = async e => { try { await api('/api/builds/' + b.id, { method: 'PUT', body: { visibility: e.target.value } }); toast('Visibility: ' + e.target.value); } catch (er) { toast(er.message, true); R.studio(); } };
-  await ({ canvas: tabCanvas, test: tabTest, runs: tabRuns, schedule: tabSchedule, versions: tabVersions, comments: tabComments, app: tabApp })[ST.tab]();
+  await ({ canvas: window.K.labCanvas || tabCanvas, test: tabTest, runs: tabRuns, schedule: tabSchedule, versions: tabVersions, comments: tabComments, app: tabApp })[ST.tab]();
 });
 Object.assign(A, {
   async editMeta() {
@@ -386,7 +388,7 @@ Object.assign(A, {
   delEdge: () => { ST.graph.edges.splice(ST.selEdge, 1); ST.selEdge = null; drawEdges(); drawInspector(); },
 });
 addEventListener('keydown', e => {
-  if (S.page !== 'studio' || ST.tab !== 'canvas' || !ST.build || !ST.build.can_edit) return;
+  if (window.K.labCanvas || S.page !== 'studio' || ST.tab !== 'canvas' || !ST.build || !ST.build.can_edit) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && !/input|textarea|select/i.test(document.activeElement.tagName)) {
     if (ST.selEdge != null) A.delEdge(); else if (ST.sel) A.delNode();
   }

@@ -2,6 +2,33 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Builder: agent lab (v2.4)
+
+The Builder canvas is a port of the Deep Network Designer's Agent lab, running on Kestrel's governed engine.
+
+- **The board.** On the left is a palette of blocks grouped by system: Senses, Brain, Memory, Hands, Nervous system and Immune system. Below it is a shelf of 28 ready-made agents, and then your company's own agents. You can drag any of them onto the dotted board, or click to add.
+- **Undo and save.** Undo is ⌘Z, redo is ⇧⌘Z, save is ⌘S. The toolbar shows whether there are unsaved changes.
+- **The organs (blocks):**
+  - Brain: Model, System prompt, Planner
+  - Memory: Knowledge base, Context, Summarizer, Long-term memory
+  - Hands: Web search, Read web page, HTTP/API, Code executor, Sub-agents, Agent, MCP server (HTTP)
+  - Nervous system: Router, Parallel, Join, Step budget
+  - Immune system: Guard, Critic, Human approval
+- **The Agent block.** A ready-made or saved agent can be dropped in as one Agent block. Plugged into a Model, it becomes a tool that model can call; placed in the flow, it runs on whatever reaches it. You can also unpack it into its own blocks, either when you drop it or later with the Unpack button.
+- **How runs behave:**
+  - Branches run at the same time.
+  - A Critic sends the draft back to the model that wrote it, up to the revision limit.
+  - A Human approval block pauses the run and saves it; approving resumes it from that point.
+  - The Step budget caps the number of model calls in a whole run.
+  - Every model call is metered and governed, as before.
+- **The inspector tabs:**
+  - Anatomy: what the block is, what's inside it, how it behaves and how it fails, plus its settings.
+  - Code: the design as a Python or LangGraph file. The file calls models through your Kestrel gateway, so usage outside Kestrel stays metered.
+  - Safety: checks before anything runs. A model that can change things must have a person approving first, and outside text must not reach a model that can act. It also checks that guardrails can't be routed around and that there is a bound on model calls. Blocking findings stop a publish.
+  - Timeline: one checkpoint per block. You can edit what a block produced and fork the run from there, using either the design it ran with or the one now on the canvas. Approvals and declines happen here too.
+  - Study: datasets of test cases graded by required phrases and a model judge, A/B comparisons against another version or another prompt, and a release gate that refuses to publish a version that scores worse.
+  - Monitor: runs, errors, p50/p99 latency, tokens and cost by day, with alerts and token use per model call.
+
 ## Inside a department (v2.3)
 
 Departments → **Inside a department** shows a full profile for each department:
@@ -194,6 +221,12 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.4.0:**
+  - Agent lab in the Builder: the canvas look, the anatomy inspector, new blocks, the shelf of 28 ready-made agents with drag-and-drop, Agent blocks you can unpack, undo/redo.
+  - Parallel branches, revision loops, durable approvals, checkpoints and forks.
+  - Safety, Python/LangGraph export, studies with judges and A/B, release gates, Monitor.
+  - Migration 0007; 78 tests.
 
 - **2.3.0:**
   - Department profile, the stock-style usage chart and the click-anywhere day overlay.

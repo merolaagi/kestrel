@@ -144,6 +144,10 @@ async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Re
                                   "print(2+2)" if t["name"] == "run_python" else last_user[:200])} if props else {}
                 return Reply(tool_calls=[{"id": "sim_1", "name": t["name"], "arguments": arg}],
                              input_tokens=P.est_tokens(system + last_user), output_tokens=12)
+    if "reply with exactly PASS" in system and "Draft answer:" in last_user:
+        draft = last_user.split("Draft answer:", 1)[1].strip()
+        text = "PASS" if len(draft) > 20 and not draft.lower().startswith("error") else "The draft is too short or failed; answer the task fully."
+        return Reply(text=text, input_tokens=P.est_tokens(system + last_user), output_tokens=P.est_tokens(text))
     if used and tool_msgs:
         text = f"[simulated] Based on {tool_msgs[-1].get('name', 'the tool')}: {tool_msgs[-1]['content'][:400]}"
     else:

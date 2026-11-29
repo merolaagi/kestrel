@@ -23,6 +23,7 @@ from .studio_api import api as studio, apps as hosted_apps
 from .collab_api import api as collab
 from .academy import api as academy
 from .insight import api as insight
+from .lab_api import api as lab
 from .api import api
 from .config import ROOT, settings
 from .db import SessionLocal, engine
@@ -185,6 +186,7 @@ def create_app() -> FastAPI:
     app.include_router(collab)
     app.include_router(academy)
     app.include_router(insight)
+    app.include_router(lab)
     app.include_router(hosted_apps)
     app.include_router(integrations)
     app.include_router(api)
