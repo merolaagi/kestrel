@@ -77,6 +77,7 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **1.1.1:** the tunnel route script finds the cloudflared service and config it actually uses, detects tunnels managed from the Cloudflare dashboard, restarts the right service, and checks the public URL.
 - **1.1.0:**
   - Email sign-up, with a first-run owner setup.
   - Email confirmation, password reset and invitations.
