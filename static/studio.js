@@ -22,10 +22,14 @@ function md(src) {
     .replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<i>$2</i>')
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/^#{1,3} (.+)$/gm, '<b>$1</b>')
-    .replace(/^\s*[-•] (.+)$/gm, '<span class="li">$1</span>')
+    .replace(/^[ \t]*[-•] (.+)(\n|$)/gm, '<span class="li">$1</span>')
     .replace(/\n/g, '<br>');
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[+i]);
 }
+
+window.K.md = md;
+window.K.openTutor = () => { ST.newMode = 'tutor'; ST.chat = null; ST.fresh = true; S.shell.show('engine'); };
+window.K.studioState = ST;
 
 async function pollRun(id, onTick) {
   for (let i = 0; i < 600; i++) {
@@ -67,7 +71,7 @@ async function drawChat() {
   const mode = c ? c.mode : (ST.newMode || 'build');
   const builds = ST.builds || (ST.builds = await api('/api/builds'));
   if (!main.isConnected) return;
-  main.innerHTML = `<div class="eng-head"><div class="seg" id="engMode">${[['build', 'Build'], ['chat', 'Chat'], ['agent', 'Talk to an agent']].map(([k, l]) => `<button class="${k === mode ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}</div>
+  main.innerHTML = `<div class="eng-head"><div class="seg" id="engMode">${[['build', 'Build'], ['chat', 'Chat'], ['agent', 'Talk to an agent'], ['tutor', 'Tutor']].map(([k, l]) => `<button class="${k === mode ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}</div>
       ${mode === 'agent' ? `<select id="engAgent" aria-label="Agent"><option value="">Pick an agent…</option>${builds.filter(b => b.kind !== 'app').map(b => `<option value="${b.id}" ${c && c.build_id === b.id ? 'selected' : ''}>${E(b.name)}</option>`).join('')}</select>`
         : `<select id="engModel" aria-label="Model">${modelOptions(c ? c.model : '')}</select>`}
       ${c ? '<button class="btn" data-act="delChat">Delete chat</button>' : ''}</div>
@@ -83,6 +87,8 @@ async function drawChat() {
 function intro(mode) {
   if (mode === 'build') return `<div class="eng-intro"><h2>What should we build?</h2><p>Tell Architect the job, in your own words. It suggests an agent, a workflow or an app, drafts it, and Echo warns you if something like it already exists.</p>
     <div class="chips">${['An agent that answers HR policy questions from our handbook', 'Every morning, summarise yesterday\'s fuel sales and post them to Teams', 'An app where drivers log deliveries and get a short-load warning', 'Triage support emails into billing, technical and other'].map(t => `<button class="btn ex" data-act="example" data-t="${E(t)}">${E(t)}</button>`).join('')}</div></div>`;
+  if (mode === 'tutor') return `<div class="eng-intro"><h2>Learn with the Tutor</h2><p>Ask how to do something with AI, whether something is allowed, or what to learn next. The Tutor knows your role and where you are in the Academy.</p>
+    <div class="chips">${['How do I write a good prompt?', 'Is it OK to paste customer emails?', 'What should my team try first?'].map(x => `<button class="btn ex" data-act="example" data-t="${E(x)}">${E(x)}</button>`).join('')}</div></div>`;
   if (mode === 'agent') return '<div class="eng-intro"><h2>Talk to an agent</h2><p>Pick one of your company\'s agents above. Every message is a metered run you can inspect in Runs.</p></div>';
   return '<div class="eng-intro"><h2>Chat with any model</h2><p>Pick a model above. Usage counts against your department\'s budget and follows your company\'s policy.</p></div>';
 }
@@ -358,8 +364,18 @@ function drawInspector() {
     drawCanvas();
   }));
 }
-async function saveGraph(quiet) {
-  const r = await api('/api/builds/' + ST.build.id, { method: 'PUT', body: { graph: ST.graph } });
+async function saveGraph(quiet, force) {
+  let r;
+  try { r = await api('/api/builds/' + ST.build.id, { method: 'PUT', body: { graph: ST.graph, base_version: force ? null : ST.build.version } }); }
+  catch (e) {
+    if (e.status !== 409 || !(e.data && e.data.conflict)) throw e;
+    const d = e.data;
+    const v = await dialog('Someone saved first', `<p>${E(d.message)}</p><p class="small">Load their version to keep their changes (yours are lost), or save yours over it (theirs stay in Versions, so nothing is gone for good).</p>
+      <label class="f">What to do<select name="pick"><option value="load">Load their version</option><option value="mine">Save mine over it</option></select></label>`, 'Continue');
+    if (!v) throw new Error('Not saved');
+    if (v.pick === 'load') { await R.studio(); throw new Error('Loaded v' + d.version); }
+    return saveGraph(quiet, true);
+  }
   showErrors(r.errors); if (!quiet) toast(r.errors.length ? 'Saved, with problems to fix' : `Saved as v${r.version}`, !!r.errors.length);
   ST.build.version = r.version; return r;
 }
@@ -462,8 +478,11 @@ Object.assign(A, {
 });
 
 R.swarm = () => guard($('#swarmBody'), async () => {
-  const rows = await api('/api/swarm');
-  $('#swarmBody').innerHTML = `<div class="cards">${rows.map(a => `<div class="bcard"><h4>${E(a.name)}</h4><p class="small">${E(a.role)}</p><p class="small muted">Works in: ${E(a.where)}</p><p class="small"><span class="chip info">${E(a.stat)}</span></p></div>`).join('')}</div>
+  const [rows, crew] = await Promise.all([api('/api/swarm'), api('/api/crew' + (S.me.role === 'owner' && S.company ? '?company_id=' + S.company : '')).catch(() => ({ crew: [] }))]);
+  const groups = [...new Set(crew.crew.map(c => c.group))];
+  $('#swarmBody').innerHTML = (crew.crew.length ? `<h2>Crew</h2><p class="small">Role agents every company gets. They answer in <a href="#channels" data-go="channels">Channels</a> (and Slack or Teams when bridged) when mentioned with @Name, or when the Conductor routes a message to them. Each reads company data at department level, never ranking individuals.</p>
+    ${groups.map(g => `<h3>${E(g)}</h3><div class="cards">${crew.crew.filter(c => c.group === g).map(c => `<div class="bcard"><h4>${E(c.name)} <span class="muted small">${E(c.role)}</span></h4><p class="small">${E(c.mission)}</p>
+      <p class="small"><span class="chip info">${c.posts_7d} repl${c.posts_7d === 1 ? 'y' : 'ies'}, 7 days</span> <span class="chip">${c.open_tasks} open task${c.open_tasks === 1 ? '' : 's'}</span></p></div>`).join('')}</div>`).join('')}<h2>Platform agents</h2>` : '') + `<div class="cards">${rows.map(a => `<div class="bcard"><h4>${E(a.name)}</h4><p class="small">${E(a.role)}</p><p class="small muted">Works in: ${E(a.where)}</p><p class="small"><span class="chip info">${E(a.stat)}</span></p></div>`).join('')}</div>
    <p class="note">The swarm proposes; people decide. Nothing a swarm agent suggests changes your builds, budgets or policy until someone approves it.</p>`;
 });
 

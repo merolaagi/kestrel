@@ -62,7 +62,12 @@ FLEET = [
     ("Sierra Robotics", "Manufacturing", "200-500", 0.68, 210,
      [("Firmware", "engineering", 12), ("Field Service", "support", 8), ("Sales", "sales", 6),
       ("Marketing", "marketing", 4), ("Legal", "legal", 2)]),
+    # the sample struggling company: licences bought, little use, shadow AI, overspend on frontier models, no goals
+    ("Harbor & Pine", "Home goods retail", "200-500", 0.1, 45,
+     [("Marketing", "marketing", 14), ("Support", "support", 16), ("Engineering", "engineering", 12),
+      ("Finance", "finance", 8), ("Operations", "operations", 12), ("HR", "hr", 8)]),
 ]
+STRUGGLING = "Harbor & Pine"
 
 
 def _write_creds(lines: list[str]) -> None:
@@ -99,8 +104,13 @@ def _pick(weights: dict) -> str:
     return random.choices(list(weights), weights=list(weights.values()))[0]
 
 
-def seed_demo(db: DB, force: bool = False) -> list[str]:
-    if demo_present(db) or (not force and db.scalar(select(Company.id).limit(1))):
+def harbor_missing(db: DB) -> bool:
+    return demo_present(db) and db.scalar(select(Company.id).where(Company.name == STRUGGLING)) is None
+
+
+def seed_demo(db: DB, force: bool = False, only: str | None = None) -> list[str]:
+    """The demo fleet. only=<company name> adds just that one (used to add Harbor & Pine to an older demo)."""
+    if only is None and (demo_present(db) or (not force and db.scalar(select(Company.id).limit(1)))):
         return []
     random.seed(7)
     demo_pw = os.environ.get("KESTREL_DEMO_PASSWORD") or secrets.token_urlsafe(10)
@@ -110,12 +120,16 @@ def seed_demo(db: DB, force: bool = False) -> list[str]:
     now = utcnow()
     month0 = datetime(now.year, now.month, 1)
     rows = []
+    new_cos = []
     for ci, (name, industry, size, mat, days_on, depts) in enumerate(FLEET):
+        if only and name != only:
+            continue
         slug = _slug(name)
         dom = slug.split("-")[0] + ".demo"
         co = Company(name=name, slug=slug, industry=industry, size_band=size, created_at=now - timedelta(days=days_on + 5))
         db.add(co)
         db.flush()
+        new_cos.append(co.id)
         if mat > 0.5:
             db.add(Policy(company_id=co.id, blocked_models=["deepseek-chat"] if industry == "Healthcare" else [],
                           max_tier="frontier"))
@@ -220,8 +234,8 @@ def seed_demo(db: DB, force: bool = False) -> list[str]:
     for r in rows:
         if r["ts"] >= now - timedelta(days=30):
             spend30[r["department_id"]] += r["cost_usd"]
-    mat_by_co = {c.id: m for c, m in ((db.scalar(select(Company).where(Company.name == n)), m) for n, _, _, m, _, _ in FLEET)}
-    for d in db.scalars(select(Department)):
+    mat_by_co = {c.id: m for c, m in ((db.scalar(select(Company).where(Company.name == n)), m) for n, _, _, m, _, _ in FLEET) if c}
+    for d in db.scalars(select(Department).where(Department.company_id.in_(new_cos))):
         m = mat_by_co.get(d.company_id, 0)
         if spend30[d.id] <= 0 or (m < 0.2) or (m < 0.5 and random.random() < 0.5):
             continue
@@ -230,11 +244,118 @@ def seed_demo(db: DB, force: bool = False) -> list[str]:
                       limit_usd=float(max(50, round(spend30[d.id] * factor / 50) * 50))))
     db.commit()
     log.info("seeded %d simulated usage rows", len(rows))
+    hp = db.scalar(select(Company).where(Company.name == STRUGGLING))
+    if hp is not None:
+        creds += seed_struggling(db, hp, pwh, demo_pw)
+    return creds
+
+
+def seed_struggling(db: DB, co: Company, pwh: str, demo_pw: str) -> list[str]:
+    """Harbor & Pine: the problems Kestrel exists to fix, plus the crew's first conversation about them."""
+    from .crew import engine as CE
+    from .crew.registry import CREW
+    from .engine.runner import simple_agent_graph
+    from .models import Build, Channel, ComplianceEvent, Run, SanctionedTool, ShadowHit
+    rnd = random.Random(42)
+    now = utcnow()
+    depts = {d.name: d for d in db.scalars(select(Department).where(Department.company_id == co.id))}
+    people = {d: list(db.scalars(select(Person).where(Person.department_id == d.id))) for d in depts.values()}
+    admin = Person(company_id=co.id, name="Harbor Admin", email="admin@harbor.demo", role="company_admin", title="IT Director",
+                   signup_source="seed", email_verified_at=now, password_hash=pwh)
+    db.add(admin)
+    heads = {n: people[d][0] for n, d in depts.items()}
+    heads["Support"].password_hash = pwh
+    db.flush()
+    creds = [f"company_admin   admin@harbor.demo  {demo_pw}   (Harbor & Pine, the struggling sample)",
+             f"dept_head       {heads['Support'].email}  {demo_pw}   (Support, Harbor & Pine)"]
+
+    # Marketing pays frontier prices for short drafts and summaries
+    mk = depts["Marketing"]
+    for back in range(0, 20):
+        day = now - timedelta(days=back)
+        for p in people[mk][:3]:
+            tin = rnd.randint(60_000, 180_000)
+            tout = int(tin * 0.3)
+            db.add(UsageEvent(ts=day.replace(hour=rnd.randint(9, 17)), company_id=co.id, department_id=mk.id, person_id=p.id,
+                              platform="gateway", provider="anthropic", model="claude-opus-5-5", task_type=rnd.choice(["summarize", "drafting"]),
+                              input_tokens=tin, output_tokens=tout, cost_usd=round(tin / 1e6 * 15 + tout / 1e6 * 75, 4),
+                              latency_ms=rnd.randint(1500, 6000), bytes_in=tin * 4, bytes_out=tout * 4, status="ok", source="simulated"))
+
+    # people paste customer details; nothing is redacted because there is no policy
+    sup = depts["Support"]
+    for i in range(14):
+        p = rnd.choice(people[sup])
+        db.add(ComplianceEvent(ts=now - timedelta(days=rnd.randint(0, 6), hours=rnd.randint(0, 9)), company_id=co.id, department_id=sup.id,
+                               person_id=p.id, platform="gateway", model="gpt-5", kinds=rnd.choice([{"email": 1}, {"email": 2, "phone": 1}, {"card": 1}]),
+                               action="log"))
+
+    # unapproved AI tools on the network
+    for tool, domain, n in (("ChatGPT (personal)", "chatgpt.com", 23), ("DeepSeek", "chat.deepseek.com", 6),
+                            ("Perplexity", "perplexity.ai", 9), ("Gemini app", "gemini.google.com", 11)):
+        pool = [x for ps in people.values() for x in ps]
+        for who in rnd.sample(pool, n):
+            for back in rnd.sample(range(0, 12), 3):
+                db.add(ShadowHit(company_id=co.id, day=(now - timedelta(days=back)).strftime("%Y-%m-%d"), domain=domain, tool=tool,
+                                 client=who.email, person_id=who.id, hits=rnd.randint(3, 40), source="simulated"))
+    db.add(SanctionedTool(company_id=co.id, tool="Gemini app", status="sanctioned", note="Included in Workspace"))
+
+    # two teams built the same thing without knowing
+    g = simple_agent_graph("kestrel-sim-large", "Draft a polite reply to the customer email below. Keep it under 150 words.", [])
+    b1 = Build(company_id=co.id, department_id=sup.id, owner_id=heads["Support"].id, kind="agent", name="Customer reply drafter",
+               slug="customer-reply-drafter", description="Drafts replies to customer emails for the support team to review.",
+               status="published", visibility="company", graph=g, run_count=31, last_run_at=now - timedelta(days=1))
+    b2 = Build(company_id=co.id, department_id=mk.id, owner_id=heads["Marketing"].id, kind="agent", name="Email response writer",
+               slug="email-response-writer", description="Writes responses to customer emails about orders and returns.",
+               status="draft", visibility="team", graph=g, run_count=4, last_run_at=now - timedelta(days=3))
+    db.add_all([b1, b2])
+    db.flush()
+    for i in range(12):
+        ok = rnd.random() > 0.3
+        db.add(Run(build_id=b1.id, person_id=rnd.choice(people[sup]).id, company_id=co.id, trigger="chat", input="Customer asks where order is",
+                   output="Draft reply…" if ok else "", status="ok" if ok else "error", error="" if ok else "Model timed out",
+                   input_tokens=900, output_tokens=220, cost_usd=0.01, started_at=now - timedelta(days=rnd.randint(0, 12)),
+                   finished_at=now - timedelta(days=rnd.randint(0, 12))))
+
+    # channels: where the company and the crew work together
+    def chan(name, kind, topic, crew, dept=None):
+        ch = Channel(company_id=co.id, name=name, kind=kind, topic=topic, crew=crew, department_id=dept.id if dept else None,
+                     created_by=admin.id)
+        db.add(ch)
+        db.flush()
+        return ch
+    every = list(CREW)
+    cmd = chan("ai-command", "command", "Leaders and the crew coordinate AI across Harbor & Pine", every)
+    rollout = chan("ai-rollout", "project", "Getting every team started: lessons, first uses, wins", ["conductor", "tutor", "coach", "adoption", "delivery"])
+    ideas = chan("ai-ideas", "project", "Every AI idea, in one place. Intake sizes it and checks for duplicates", ["conductor", "intake", "delivery", "assay"])
+    risk = chan("ai-risk", "project", "Data protection, unapproved tools and spend", ["conductor", "compliance", "lookout", "finops", "command"])
+    for n, d in depts.items():
+        chan(n.lower() + "-ai", "department", f"{n}: using AI in our work", ["conductor", "tutor", "coach", "intake"], d)
+    db.flush()
+
+    def say(ch, who, text):
+        p = CE.create_post(db, ch, text, "person", person_id=who.id)
+        db.flush()
+        CE.respond_sync(db, p)
+        db.flush()
+
+    say(cmd, admin, "We bought AI licences for everyone three months ago and almost nobody uses them. Where do we start?")
+    say(rollout, heads["Support"], "How do I get my team to write better prompts? Most of them tried once and gave up.")
+    say(ideas, heads["Operations"], "Can we get an agent that drafts replies to customer emails about orders and returns?")
+    say(risk, heads["Support"], "Is it OK to paste a customer's email into ChatGPT to draft a reply?")
+    say(risk, heads["Finance"], "Why is our AI bill so high this month? Marketing alone looks expensive.")
+    p = CE.create_post(db, cmd, CE.brief_text(db, co.id), "crew", crew_key="conductor", meta={"brief": True})
+    from .activity import log_event
+    log_event(co.id, "crew.brief", "Conductor posted the situation brief", actor="Conductor", actor_type="crew", link="#sync", db=db)
+    db.commit()
     return creds
 
 
 def wipe_demo(db: DB) -> None:
     db.execute(delete(UsageEvent).where(UsageEvent.source == "simulated"))
+    from .models import Activity, Build, Channel, Task
+    for c in db.scalars(select(Company).where(Company.slug.in_([_slug(n) for n, *_ in FLEET]))):
+        for m in (Activity, Task, Channel, Build):
+            db.execute(delete(m).where(m.company_id == c.id))
     from .models import ApiKey, AuditLog, Finding
     for c in db.scalars(select(Company).where(Company.slug.in_([_slug(n) for n, *_ in FLEET]))):
         pids = [p for (p,) in db.execute(select(Person.id).where(Person.company_id == c.id))]

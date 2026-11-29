@@ -19,6 +19,7 @@ HELP = ("I'm Kestrel. Ask me anything, or talk to one of your company's agents:\
         "• `<agent name>: your question` asks that agent\n"
         "• `use <agent name>` makes it the default agent in this channel\n"
         "• `use engine` goes back to the general AI engine\n"
+        "• `link <kestrel channel>` bridges this channel with a Kestrel channel, both ways (`unlink` to stop)\n"
         "Usage is metered to you, under your department's budget and your company's model policy.")
 
 
@@ -82,6 +83,11 @@ async def handle(kind: str, company_id: int, person: Person, channel_id: str, te
             bs = _visible_builds(db, person)
             return "Agents you can use:\n" + "\n".join(f"• {b.name} — {b.description[:90]}" for b in bs[:40]) if bs else \
                 "No agents yet. Build one in Kestrel Studio."
+        m = re.match(r"(?i)^link\s+#?([\w-]{1,80})$", text)
+        if m:
+            return link_channel(company_id, person, kind, channel_id, m.group(1))
+        if low == "unlink":
+            return unlink_channel(company_id, person, kind, channel_id)
         m = re.match(r"(?i)^use\s+(.+)$", text)
         if m:
             target = m.group(1).strip()
@@ -141,3 +147,37 @@ def unknown_company_text(kind: str) -> str:
 
 def now():
     return utcnow()
+
+
+def link_channel(company_id: int, person: Person, kind: str, external: str, name: str, service_url: str = "") -> str:
+    """Bridge a Slack channel / Teams conversation with a Kestrel channel. Admins and department heads only."""
+    from ..models import Channel
+    name = name.strip().lstrip("#").lower()
+    if person.role not in ("owner", "company_admin", "dept_head"):
+        return "Only admins and department heads can bridge channels."
+    with SessionLocal() as db:
+        ch = db.scalar(select(Channel).where(Channel.company_id == company_id, Channel.name == name, Channel.archived.is_(False)))
+        if ch is None:
+            return f"There's no Kestrel channel called #{name}."
+        if kind == "slack":
+            ch.slack_channel_id = external
+        else:
+            ch.teams_ref = {"service_url": service_url, "conversation_id": external}
+        db.commit()
+    return (f"Bridged with Kestrel #{name}. Messages here appear in Kestrel and the crew answers here too. "
+            "Mention a crew member with @Name, e.g. @Coach or @Conductor.")
+
+
+def unlink_channel(company_id: int, person: Person, kind: str, external: str) -> str:
+    from ..models import Channel
+    if person.role not in ("owner", "company_admin", "dept_head"):
+        return "Only admins and department heads can unbridge channels."
+    with SessionLocal() as db:
+        n = 0
+        for ch in db.scalars(select(Channel).where(Channel.company_id == company_id)):
+            if kind == "slack" and ch.slack_channel_id == external:
+                ch.slack_channel_id, n = "", n + 1
+            elif kind == "teams" and (ch.teams_ref or {}).get("conversation_id") == external:
+                ch.teams_ref, n = {}, n + 1
+        db.commit()
+    return "Unbridged." if n else "This channel wasn't bridged."

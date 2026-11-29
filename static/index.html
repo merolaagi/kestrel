@@ -77,6 +77,10 @@
 </header>
 <div class="ink-shell">
   <nav class="ink-nav" aria-label="Pages">
+    <div class="grp">Together</div>
+    <a href="#sync" data-page="sync" data-icon="sync">Sync</a>
+    <a href="#channels" data-page="channels" data-icon="chat">Channels</a>
+    <a href="#academy" data-page="academy" data-icon="book">Academy</a>
     <div class="grp">Studio</div>
     <a href="#engine" data-page="engine" data-icon="brain">AI engine</a>
     <a href="#library" data-page="library" data-icon="grid">Library</a>
@@ -113,7 +117,10 @@
     <a href="#account" data-page="account" data-icon="edit">Account</a>
   </nav>
   <main class="ink-main">
-    <section data-page="engine"><div id="engineBody"></div></section>
+    <section data-page="sync"><h1>Sync</h1><p class="lede">One picture of where the company is with AI: the Conductor's brief, the work in flight, who is online, and everything that just happened.</p><div id="syncBody"></div></section>
+    <section data-page="channels" hidden><div id="chBody"></div></section>
+    <section data-page="academy" hidden><h1>Academy</h1><p class="lede">Learn AI by doing it. Short lessons for your role, a quick quiz, and a hands-on step Kestrel checks for you.</p><div id="acBody"></div></section>
+    <section data-page="engine" hidden><div id="engineBody"></div></section>
     <section data-page="library" hidden><h1>Library</h1><p class="lede">Everything your company has built: agents, workflows and apps. Reuse before you rebuild.</p><div id="libBody"></div></section>
     <section data-page="studio" hidden><div id="stuBody"></div></section>
     <section data-page="runs" hidden><h1>Runs</h1><div id="runsBody"></div></section>
@@ -161,5 +168,6 @@
 <script src="/static/app.js"></script>
 <script src="/static/studio.js"></script>
 <script src="/static/govern.js"></script>
+<script src="/static/collab.js"></script>
 </body>
 </html>

@@ -22,9 +22,19 @@ STOP = set("a an and are as at be build by can create for from get give has have
            "with would you your app agent workflow".split())
 
 
+def _stem(x: str) -> str:
+    """Light stemming so 'drafts', 'drafter' and 'drafting' meet ('replies' -> 'reply')."""
+    if len(x) > 5 and x.endswith("ies"):
+        return x[:-3] + "y"
+    for suf in ("ing", "ers", "er", "es", "s", "ed"):
+        if x.endswith(suf) and len(x) - len(suf) >= 4:
+            return x[: -len(suf)]
+    return x
+
+
 def _terms(text: str) -> list[str]:
     w = [x for x in WORD.findall((text or "").lower()) if x not in STOP and len(x) > 2]
-    w = [x[:-1] if x.endswith("s") and len(x) > 4 else x for x in w]
+    w = [_stem(x) for x in w]
     return w + [f"{a}_{b}" for a, b in zip(w, w[1:])]
 
 
@@ -86,3 +96,33 @@ def hint_text(dups: list[dict]) -> str:
     return (f"Echo: this looks like **{top['name']}** ({top['kind']} by {top['owner'] or 'someone'}, "
             f"{int(top['score'] * 100)}% similar){more}. Reuse or fork it, or tell me how yours is different "
             f"and I'll build it as a deliberate variant.")
+
+
+def similar_ideas(db: DB, company_id: int | None, text: str, k: int = 3) -> list[dict]:
+    """Open idea tasks on the Sync board that look like this one (somebody may already be on it)."""
+    from ..models import Task
+    if company_id is None or not text.strip():
+        return []
+    pool = list(db.scalars(select(Task).where(Task.company_id == company_id, Task.status != "done", Task.kind.in_(("idea", "task")))))
+    if not pool:
+        return []
+    docs = [Counter(_terms(f"{t.title} {t.detail}")) for t in pool]
+    q = Counter(_terms(text))
+    if not q:
+        return []
+    n = len(docs) + 1
+    df = Counter(t for d in docs + [q] for t in d)
+    idf = {t: math.log((n + 1) / (df[t] + 0.5)) + 1 for t in df}
+
+    def vec(c):
+        v = {t: (1 + math.log(f)) * idf[t] for t, f in c.items()}
+        norm = math.sqrt(sum(x * x for x in v.values())) or 1
+        return {t: x / norm for t, x in v.items()}
+
+    qv, thr, out = vec(q), float(S.get("echo_threshold")), []
+    for t, d in zip(pool, docs):
+        dv = vec(d)
+        score = sum(x * dv.get(w, 0) for w, x in qv.items())
+        if score >= thr:
+            out.append({"task_id": t.id, "title": t.title, "status": t.status, "kind": t.kind, "score": round(score, 2)})
+    return sorted(out, key=lambda o: -o["score"])[:k]

@@ -19,7 +19,7 @@ log = logging.getLogger("kestrel.finops")
 SIMPLE_TASKS = ("summarize", "translation", "chat", "data_extraction")
 
 
-def economy_for(db: DB, mp: ModelPrice, route_map: dict | None) -> ModelPrice | None:
+def economy_for(db: DB, mp: ModelPrice, route_map: dict | None, configured_only: bool = True) -> ModelPrice | None:
     """The cheaper model to use instead of mp: the company's own mapping first, else the cheapest enabled,
     configured economy model from the same provider."""
     target = (route_map or {}).get(mp.model)
@@ -28,7 +28,7 @@ def economy_for(db: DB, mp: ModelPrice, route_map: dict | None) -> ModelPrice | 
         if t and P.configured(t.provider):
             return t
     rows = [m for m in db.scalars(select(ModelPrice).where(ModelPrice.provider == mp.provider, ModelPrice.enabled.is_(True),
-                                                             ModelPrice.tier == "economy")) if P.configured(m.provider)]
+                                                             ModelPrice.tier == "economy")) if not configured_only or P.configured(m.provider)]
     return min(rows, key=lambda m: m.input_per_m + m.output_per_m) if rows else None
 
 
@@ -62,7 +62,7 @@ def savings(db: DB, company_id: int | None, days: int = 30) -> dict:
         q2 = q2.where(U.company_id == company_id)
     open_ = 0.0
     for m, ti, to, c in db.execute(q2):
-        eco = economy_for(db, prices[m], None) if m in prices else None
+        eco = economy_for(db, prices[m], None, configured_only=False) if m in prices else None  # what it would cost, keys or not
         if eco:
             open_ += max(0.0, float(c or 0) - cost(eco, int(ti or 0), int(to or 0)))
     return {"saved_usd": round(saved, 2), "opportunity_usd": round(open_, 2), "days": days}

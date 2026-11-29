@@ -12,6 +12,7 @@ import hmac
 import io
 import json
 import logging
+import re
 import struct
 import time
 import zipfile
@@ -22,7 +23,10 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+from sqlalchemy import select
+
 from .. import settings_store as S
+from ..db import SessionLocal
 from ..auth import Principal, require
 from . import chatops
 
@@ -76,6 +80,30 @@ async def _slack_message(team_id: str, user_id: str, channel: str, text: str, th
     await _slack_api("chat.postMessage", channel=channel, text=reply, thread_ts=thread_ts)
 
 
+def _bridged_slack(channel: str) -> bool:
+    from ..models import Channel
+    if not channel:
+        return False
+    with SessionLocal() as db:
+        return db.scalar(select(Channel.id).where(Channel.slack_channel_id == channel, Channel.archived.is_(False))) is not None
+
+
+async def _slack_bridge(team_id: str, user_id: str, channel: str, text: str, ts: str, thread_ts: str) -> None:
+    """A message in a Slack channel bridged to a Kestrel channel: copy it in, then let the crew answer (mirrored back)."""
+    from ..crew import engine as CE
+    try:
+        if text.strip().lower().startswith(("link ", "unlink")):
+            return await _slack_message(team_id, user_id, channel, text, thread_ts or ts)
+        cid = chatops.company_for("slack", team_id)
+        person = chatops.person_for(cid, await _slack_email(user_id)) if cid else None
+        text = re.sub(r"<@[^>]+>", "", text or "").strip()
+        pid = CE.inbound("slack", channel, person, text, ts, thread_ts, display="Slack user")
+        if pid:
+            await CE.after_post(pid)
+    except Exception:  # noqa: BLE001
+        log.exception("slack bridge failed")
+
+
 @router.post("/integrations/slack/events")
 async def slack_events(request: Request, bg: BackgroundTasks):
     raw = await request.body()
@@ -89,6 +117,12 @@ async def slack_events(request: Request, bg: BackgroundTasks):
     ev = body.get("event") or {}
     if ev.get("bot_id") or ev.get("subtype"):
         return {"ok": True}
+    if ev.get("type") == "message" and ev.get("channel_type") in ("channel", "group") and _bridged_slack(ev.get("channel", "")):
+        bg.add_task(_slack_bridge, body.get("team_id", ""), ev.get("user", ""), ev.get("channel", ""), ev.get("text", ""),
+                    ev.get("ts", ""), ev.get("thread_ts", ""))
+        return {"ok": True}
+    if ev.get("type") == "app_mention" and _bridged_slack(ev.get("channel", "")):
+        return {"ok": True}  # the bridged message event carries it
     if ev.get("type") == "app_mention" or (ev.get("type") == "message" and ev.get("channel_type") == "im"):
         bg.add_task(_slack_message, body.get("team_id", ""), ev.get("user", ""), ev.get("channel", ""), ev.get("text", ""),
                     ev.get("thread_ts") or ev.get("ts"))
@@ -199,11 +233,31 @@ async def _teams_message(activity: dict) -> None:
             reply = chatops.unknown_company_text("teams")
         else:
             person = chatops.person_for(cid, await _teams_email(activity))
+            conv = activity["conversation"]["id"]
+            txt = re.sub(r"<at>[^<]*</at>", "", activity.get("text", "") or "").strip()
+            if _bridged_teams(conv) and not txt.lower().startswith(("link ", "unlink")):
+                from ..crew import engine as CE
+                pid = CE.inbound("teams", conv, person, txt, str(activity.get("id", "")), str(activity.get("replyToId") or ""),
+                                 display=(activity.get("from") or {}).get("name", "Teams user"))
+                if pid:
+                    await CE.after_post(pid)
+                return
+            if txt.lower().startswith("link ") and person is not None:
+                from ..crew import engine as CE
+                await _teams_reply(activity, chatops.link_channel(cid, person, "teams", conv, txt[5:], activity.get("serviceUrl", "")))
+                return
             reply = chatops.unknown_person_text("teams") if person is None else await chatops.handle(
                 "teams", cid, person, activity["conversation"]["id"], activity.get("text", ""))
         await _teams_reply(activity, reply)
     except Exception:  # noqa: BLE001
         log.exception("teams message failed")
+
+
+def _bridged_teams(conv: str) -> bool:
+    from ..models import Channel
+    with SessionLocal() as db:
+        return any((c.teams_ref or {}).get("conversation_id") == conv
+                   for c in db.scalars(select(Channel).where(Channel.archived.is_(False), Channel.teams_ref.is_not(None))))
 
 
 @router.post("/integrations/teams/messages")
@@ -256,9 +310,10 @@ def slack_manifest(request: Request, pr: Principal = Depends(require("owner"))):
                          "slash_commands": [{"command": "/kestrel", "url": f"{base}/integrations/slack/commands",
                                              "description": "Ask Kestrel or one of your agents", "usage_hint": "[agent:] question | list | use <agent>"}]},
             "oauth_config": {"scopes": {"bot": ["app_mentions:read", "chat:write", "commands", "im:history", "im:read",
-                                                "im:write", "users:read", "users:read.email"]}},
+                                                "im:write", "users:read", "users:read.email", "chat:write.customize",
+                                                "channels:history", "groups:history"]}},
             "settings": {"event_subscriptions": {"request_url": f"{base}/integrations/slack/events",
-                                                 "bot_events": ["app_mention", "message.im"]},
+                                                 "bot_events": ["app_mention", "message.im", "message.channels", "message.groups"]},
                          "org_deploy_enabled": False, "socket_mode_enabled": False}}
 
 

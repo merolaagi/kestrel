@@ -537,3 +537,111 @@ class SSOConfig(Base):
     enforce: Mapped[bool] = mapped_column(Boolean, default=False)  # password sign-in off for these domains
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+# ====================================================================== v2.2 collaboration: channels, crew, sync, academy
+class Channel(Base):
+    """A Slack-style room inside Kestrel. Can be mirrored both ways to one Slack channel and one Teams conversation."""
+    __tablename__ = "channels"
+    __table_args__ = (UniqueConstraint("company_id", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20), default="project")  # command|department|project|crew|dm
+    topic: Mapped[str] = mapped_column(String(300), default="")
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    crew: Mapped[list] = mapped_column(JSON, default=list)  # crew agent keys present in the room
+    builds: Mapped[list] = mapped_column(JSON, default=list)  # company agents present in the room
+    auto_route: Mapped[bool] = mapped_column(Boolean, default=True)  # Conductor routes un-mentioned messages
+    slack_channel_id: Mapped[str] = mapped_column(String(40), default="", index=True)
+    teams_ref: Mapped[dict] = mapped_column(JSON, default=dict)  # {"service_url", "conversation_id"}
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Post(Base):
+    __tablename__ = "posts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), index=True)
+    thread_id: Mapped[int | None] = mapped_column(Integer, index=True)  # root post id
+    author_type: Mapped[str] = mapped_column(String(10))  # person|crew|build|system
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    crew_key: Mapped[str] = mapped_column(String(30), default="")
+    build_id: Mapped[int | None] = mapped_column(ForeignKey("builds.id", ondelete="SET NULL"))
+    text: Mapped[str] = mapped_column(Text)
+    mentions: Mapped[list] = mapped_column(JSON, default=list)  # ["crew:coach", "build:12", "person:4"]
+    source: Mapped[str] = mapped_column(String(10), default="kestrel")  # kestrel|slack|teams
+    external_id: Mapped[str] = mapped_column(String(120), default="")
+    meta: Mapped[dict | None] = mapped_column(JSON)
+    depth: Mapped[int] = mapped_column(Integer, default=0)  # hand-off depth, to stop agent ping-pong
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    kind: Mapped[str] = mapped_column(String(20), default="task")  # task|idea|decision|blocker
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open|doing|blocked|done
+    owner_person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    owner_crew: Mapped[str] = mapped_column(String(30), default="")
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
+    post_id: Mapped[int | None] = mapped_column(Integer)
+    created_by_crew: Mapped[str] = mapped_column(String(30), default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    due: Mapped[str] = mapped_column(String(10), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class Activity(Base):
+    """The shared feed that keeps everyone in sync: builds, runs, tasks, findings, lessons, crew hand-offs."""
+    __tablename__ = "activity"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    actor: Mapped[str] = mapped_column(String(120), default="")
+    actor_type: Mapped[str] = mapped_column(String(10), default="person")
+    kind: Mapped[str] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(String(500))
+    link: Mapped[str] = mapped_column(String(200), default="")
+    department_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class Presence(Base):
+    __tablename__ = "presence"
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), primary_key=True)
+    company_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    page: Mapped[str] = mapped_column(String(40), default="")
+    build_id: Mapped[int | None] = mapped_column(Integer)
+    editing: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class LessonProgress(Base):
+    __tablename__ = "lesson_progress"
+    __table_args__ = (UniqueConstraint("person_id", "lesson"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    lesson: Mapped[str] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(20), default="started")  # started|passed
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    feedback: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class Certificate(Base):
+    __tablename__ = "certificates"
+    __table_args__ = (UniqueConstraint("person_id", "track", "level"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    track: Mapped[str] = mapped_column(String(40))
+    level: Mapped[int] = mapped_column(Integer)
+    issued_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

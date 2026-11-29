@@ -208,12 +208,19 @@ class BuildPatch(BaseModel):
     app_agent_id: int | None = None
     deviation_note: str | None = Field(None, max_length=2000)
     note: str = Field("", max_length=300)
+    base_version: int | None = None  # the version the editor loaded; a newer one means someone else saved first
 
 
 @api.put("/builds/{bid}")
 def put_build(bid: int, body: BuildPatch, pr: Principal = Depends(current), db: DB = Depends(get_db)):
     b = _build(db, pr, bid, edit=True)
     changed = False
+    if body.base_version is not None and (body.graph is not None or body.app_html is not None) and body.base_version < b.version:
+        last = db.scalar(select(BuildVersion).where(BuildVersion.build_id == b.id).order_by(BuildVersion.version.desc()))
+        who = db.get(Person, last.created_by) if last and last.created_by else None
+        raise HTTPException(409, {"message": f"{who.name if who else 'Someone'} saved version {b.version} while you were editing.",
+                                  "conflict": True, "version": b.version, "by": who.name if who else "",
+                                  "at": last.created_at.isoformat() if last else ""})
     if body.graph is not None:
         if len(json.dumps(body.graph)) > 1_000_000:
             raise HTTPException(413, "Canvas too large")
@@ -251,6 +258,8 @@ def put_build(bid: int, body: BuildPatch, pr: Principal = Depends(current), db: 
     if changed:
         b.version += 1
         _snapshot(db, b, pr.id, body.note)
+        from .activity import log_event
+        log_event(b.company_id, "build.saved", f"{pr.person.name} saved {b.name} v{b.version}", actor=pr.person.name, link="#studio", db=db)
     b.updated_at = utcnow()
     audit(db, pr, "build.update", "build", b.id, {"fields": [k for k, v in body.model_dump().items() if v not in (None, "")]},
           company_id=b.company_id)
@@ -393,7 +402,7 @@ def get_run(rid: int, pr: Principal = Depends(current), db: DB = Depends(get_db)
 
 # ------------------------------------------------------------------ engine chat (Architect + Echo + any model)
 class ChatIn(BaseModel):
-    mode: str = Field("build", pattern="^(build|chat|agent)$")
+    mode: str = Field("build", pattern="^(build|chat|agent|tutor)$")
     model: str = Field("", max_length=120)
     build_id: int | None = None
 
@@ -442,11 +451,40 @@ def del_chat(cid: int, pr: Principal = Depends(current), db: DB = Depends(get_db
 class SayIn(BaseModel):
     content: str = Field(min_length=1, max_length=50000)
     model: str = Field("", max_length=120)
-    mode: str | None = Field(None, pattern="^(build|chat|agent)$")
+    mode: str | None = Field(None, pattern="^(build|chat|agent|tutor)$")
 
 
 CHAT_SYSTEM = ("You are Kestrel's AI engine, a helpful assistant for people at work. Be accurate and concise. If someone "
                "describes a job that an agent, workflow or app could do repeatedly, mention they can switch to Build mode.")
+
+
+TUTOR_SYSTEM = ("You are Kestrel's Tutor, a patient coach helping someone at work learn to use AI well and safely. Teach by "
+                "doing: give one concrete next step at a time, use examples from their job, and check understanding with a short "
+                "question. Point to the Academy lesson that covers it. Be honest about what AI can't do. Never ask for or repeat "
+                "personal data. Keep answers under 180 words.")
+
+
+def academy_tutor_reply(db: DB, person: Person, question: str) -> str:
+    """A tutor answer with no model key: match the question to lessons and point to the learner's next step."""
+    from . import academy as A
+    words = {w for w in re.findall(r"[a-z]{4,}", question.lower())}
+    scored = sorted(((sum(1 for w in words if w in (x.title + x.body).lower()), x) for x in A.L), key=lambda t: -t[0])
+    prog = A._progress(db, person.id)
+    nxt = next((x for k in A.recommended_tracks(person.role) for x in A.T[k].lessons
+                if not (x.id in prog and prog[x.id].status == "passed")), None)
+    out = []
+    if scored and scored[0][0] > 0:
+        x = scored[0][1]
+        para = next((p.strip() for p in x.body.strip().split("\n\n") if sum(1 for w in words if w in p.lower())), x.body.strip().split("\n\n")[0])
+        out.append(f"**{x.title}** (Academy · {A.T[x.track].title}) covers this:\n\n{para}")
+        if x.check_text:
+            out.append(f"Try it now: {x.check_text}")
+    else:
+        out.append("Good question. I don't have a lesson that matches it closely; ask in #ai-ideas or your department channel "
+                   "and @Tutor will pick it up there too.")
+    if nxt:
+        out.append(f"Your next lesson: **{nxt.title}** ({nxt.minutes} min) — open Academy to start it.")
+    return "\n\n".join(out)
 
 
 @api.post("/chats/{cid}/messages")
@@ -483,6 +521,14 @@ async def say(cid: int, body: SayIn, pr: Principal = Depends(current), db: DB = 
                 meta["spec"] = spec
             if rep:
                 tin, tout, cost = rep.input_tokens, rep.output_tokens, rep.cost
+        elif c.mode == "tutor":
+            from . import academy
+            if llm.is_simulated(model):
+                text, meta = academy_tutor_reply(db, person, body.content), {"tutor": True}
+            else:
+                rep = await llm.chat(person, model, TUTOR_SYSTEM + "\n\n" + academy.tutor_context(person, db),
+                                     hist + [{"role": "user", "content": body.content}], task="chat", platform="academy")
+                text, tin, tout, cost, meta = rep.text, rep.input_tokens, rep.output_tokens, rep.cost, {"tutor": True}
         else:
             rep = await llm.chat(person, model, CHAT_SYSTEM, hist + [{"role": "user", "content": body.content}], task="chat")
             text, tin, tout, cost = rep.text, rep.input_tokens, rep.output_tokens, rep.cost
@@ -528,7 +574,11 @@ class EchoIn(BaseModel):
 @api.post("/echo")
 def echo_check(body: EchoIn, pr: Principal = Depends(current), db: DB = Depends(get_db)):
     d = echo.similar(db, pr, body.text, body.exclude_id)
-    return {"duplicates": d, "hint": echo.hint_text(d)}
+    ideas = echo.similar_ideas(db, pr.person.company_id, body.text)
+    hint = echo.hint_text(d)
+    if ideas:
+        hint += ("\n" if hint else "") + "On the Sync board already: " + "; ".join(f"#{i['task_id']} {i['title']} ({i['status']})" for i in ideas)
+    return {"duplicates": d, "ideas": ideas, "hint": hint}
 
 
 class GenAppIn(BaseModel):

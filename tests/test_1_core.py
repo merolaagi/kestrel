@@ -38,7 +38,7 @@ def test_bad_password_and_lockout(client):
 def test_owner_sees_fleet(client):
     login(client, *OWNER)
     cos = client.get("/api/companies").json()
-    assert len(cos) == 5
+    assert len(cos) == 6
     assert {"score", "stage", "new_to_ai"} <= set(cos[0])
     assert any(c["new_to_ai"] for c in cos)
     s = client.get("/api/summary").json()

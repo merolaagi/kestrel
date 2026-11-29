@@ -2,6 +2,37 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Together: crew, channels, Academy (v2.2)
+
+Kestrel is built to be the tutor for a company that has bought AI and is struggling to use it well.
+
+- **Crew.** 14 role agents every company gets, in four groups. They read company data at department level and never rank individuals. With no model key they answer from data alone; with a key they use the same facts as tools.
+  - Coordination: **Conductor**, the super agent. It routes messages, keeps everyone in sync and posts a daily situation brief.
+  - Adoption & value: **Tutor**, **Intake** (idea funnel with duplicate check), **Adoption** (root cause), **Coach** (skills and recognition).
+  - Delivery & quality: **Delivery** (rollout sprints), **Assay** (evaluation), **Improver** (agent edits).
+  - Operations & audit: **Command** (owns every problem), **Reader** (documents), **Auditor** (ROI and grades).
+  - Governance: **FinOps**, **Compliance**, **Lookout**.
+- **Channels.**
+  - Rooms where people, the crew and the company's own agents talk. Mention `@Coach` or `@[Agent name]`; un-mentioned messages are routed by the Conductor.
+  - Crew members hand off to each other, at most three deep per thread.
+  - Concrete next steps land on the Sync board as tasks.
+  - **Bridged both ways** with one Slack channel and one Teams conversation. In Slack or Teams, mention @Kestrel and type `link <channel>`. Everything said in either place appears in the other and in Kestrel, and the crew answers everywhere.
+- **Sync.** The Conductor's brief, a task board (To do, Doing, Blocked, Done), who is online and where, and an activity feed of builds, runs, tasks, lessons and crew hand-offs.
+  - Flagging a task blocked brings in the Command crew.
+  - Echo also checks new ideas against the board.
+  - The Builder shows who else is editing. A save made on an older version is caught, and the person chooses whether to keep theirs or load the newer one.
+- **Academy.**
+  - Four tracks by role: AI foundations (everyone), Building with AI, Leading AI adoption (department heads) and Running AI safely (admins). 14 lessons in all.
+  - Each lesson has a quiz checked on the server and a hands-on step Kestrel verifies from what the person actually did, such as asking the engine, building an agent, setting an ROI goal or turning on redaction.
+  - Finishing a level earns a certificate, and the Coach says so in the team's channel.
+  - The AI engine has a **Tutor** mode that knows the learner's role and progress.
+- **Sample company.** With the demo enabled, **Harbor & Pine** is a struggling company:
+  - 70 people with 13% adoption and nobody learning.
+  - Frontier-model overspend in Marketing.
+  - Customer data pasted into prompts with no policy, and four unapproved AI tools.
+  - Two teams who built the same agent.
+  - The crew has already started working on it in #ai-command, #ai-rollout, #ai-ideas and #ai-risk. Sign in as `admin@harbor.demo`.
+
 ## Studio (v2)
 
 - **AI engine.** A chat home with three modes:
@@ -66,9 +97,10 @@ Everything the Studio runs goes through the same governance as the gateway: comp
 ## Connect Slack and Teams
 
 1. **Settings → Slack & Teams:** paste the Slack bot token and signing secret, and the Teams bot app ID and client secret. Set the Public URL to `https://kestrel.fueldeskpro.com`.
-2. **Slack:** on **Integrations**, open *Slack app manifest*, create the app from it at api.slack.com/apps, and install it.
+2. **Slack:** on **Integrations**, open *Slack app manifest*, create the app from it at api.slack.com/apps, and install it. Since 2.2 the manifest also asks for `chat:write.customize`, `channels:history` and `groups:history`, and the `message.channels` and `message.groups` events, so bridged channels work and crew replies show under the crew member's name. An app created from an older manifest needs those scopes added, then a reinstall.
 3. **Teams:** create an Azure Bot whose messaging endpoint is the URL shown on **Integrations**, then upload the downloaded Teams app package in Teams.
 4. **Integrations → This company:** add your Slack workspace ID and Microsoft 365 tenant ID, plus the alert webhooks.
+5. **Bridge a channel:** invite @Kestrel to a Slack channel (or add the bot to a Teams team), mention it and type `link ai-rollout`. You can also paste the channel id in the channel's Settings in Kestrel.
 
 
 - **Gateway** (OpenAI-compatible, `/v1/chat/completions` and `/v1/models`): personal keys, routing to Anthropic, OpenAI, Gemini, OpenRouter, Ollama or the built-in simulator. Streaming is supported. Every call is metered: model, tokens, cost, latency, bytes and kind of work.
@@ -144,6 +176,15 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.2.0:**
+  - The crew: 14 role agents led by the Conductor, with data-backed replies, hand-offs, tasks and a daily situation brief.
+  - Channels, with two-way Slack and Teams bridging.
+  - Sync: board, presence, activity feed, and catching saves that clash.
+  - The Academy: four tracks, 14 lessons, quizzes, hands-on checks and certificates, plus the Tutor mode in the AI engine.
+  - The Harbor & Pine sample company.
+  - Echo stems words and checks the board too. FinOps shows the routing opportunity even before economy-model keys are added.
+  - Migration 0005; 62 tests.
 
 - **2.1.1:** `install-launchd.sh` falls back to `launchctl load` when `bootstrap` fails, waits until Kestrel answers, and prints the launchd status and log if it doesn't.
 - **2.1.0:**

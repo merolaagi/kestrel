@@ -479,7 +479,7 @@ const A = {
     catch (e) { toast(e.message, true); } finally { el.disabled = false; }
   },
   async demoWipe() {
-    const v = await dialog('Remove demo fleet', '<p>Deletes the five sample companies, their people, keys, usage and findings. Your own companies are not touched.</p>', 'Remove'); if (!v) return;
+    const v = await dialog('Remove demo fleet', '<p>Deletes the sample companies, their people, keys, usage and findings. Your own companies are not touched.</p>', 'Remove'); if (!v) return;
     try { await api('/api/admin/demo', { method: 'DELETE' }); S.company = null; S.dept = null; await loadScope(); toast('Demo fleet removed'); } catch (e) { toast(e.message, true); }
   },
   async logout() { try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* already out */ } location.hash = ''; location.reload(); },
@@ -583,7 +583,7 @@ async function boot() {
   if (demo) showDemoAccounts(demo);
 }
 function showDemoAccounts(lines) {
-  dialog('Demo fleet loaded', `<p>Five sample companies with 60 days of simulated usage are loaded. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');
+  dialog('Demo fleet loaded', `<p>Sample companies with 60 days of simulated usage are loaded, including Harbor &amp; Pine, a company struggling to adopt AI that the crew is already helping. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');
 }
 window.K = { R, A, S, api, E, $, toast, dialog, guard, money, num, tok, when, kpi, empty, meter, stage, sev, deptsOf, drawScope, loadScope, PAGE_OK: p => PAGE_OK(p) };
 boot();

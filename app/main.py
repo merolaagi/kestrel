@@ -20,6 +20,8 @@ from .governance_api import api as governance, public as governance_public
 from .sso import router as sso
 from .integrations.routes import router as integrations
 from .studio_api import api as studio, apps as hosted_apps
+from .collab_api import api as collab
+from .academy import api as academy
 from .api import api
 from .config import ROOT, settings
 from .db import SessionLocal, engine
@@ -74,6 +76,12 @@ async def scout_loop() -> None:
                 log.info("ran %d scheduled builds", n)
         except Exception:  # noqa: BLE001
             log.exception("schedules failed")
+        try:
+            from .crew.engine import briefs_due
+            if await briefs_due():
+                log.info("conductor briefs posted")
+        except Exception:  # noqa: BLE001
+            log.exception("briefs failed")
         await asyncio.sleep(30)
 
 
@@ -86,6 +94,18 @@ async def post_new_findings(since) -> None:
             __import__("sqlalchemy").select(Finding).where(Finding.ts >= since, Finding.company_id.isnot(None)).limit(50))]
     for cid, title, body in rows:
         await notify.finding(cid, title, body[:1500])
+    from .crew import engine as CE
+    by_co: dict = {}
+    for cid, title, _ in rows:
+        by_co.setdefault(cid, []).append(title)
+    for cid, titles in by_co.items():
+        with SessionLocal() as db:
+            ch = CE.command_channel(db, cid)
+            p = CE.create_post(db, ch, "New findings from the sentinels:\n" + "\n".join("• " + t for t in titles[:8]),
+                               "crew", crew_key="command")
+            db.commit()
+            pid = p.id
+        await CE.mirror_out(pid)
 
 
 @asynccontextmanager
@@ -159,6 +179,8 @@ def create_app() -> FastAPI:
     app.include_router(governance)
     app.include_router(governance_public)
     app.include_router(studio)
+    app.include_router(collab)
+    app.include_router(academy)
     app.include_router(hosted_apps)
     app.include_router(integrations)
     app.include_router(api)

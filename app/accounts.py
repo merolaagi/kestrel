@@ -388,13 +388,14 @@ async def test_settings(body: TestIn, pr: Principal = Depends(require("owner")))
 def load_demo(db: DB, owner: Person) -> dict:
     import os
     from .agents import scout
-    from .seed import demo_present, seed_demo
-    if demo_present(db):
+    from .seed import STRUGGLING, demo_present, harbor_missing, seed_demo
+    only = STRUGGLING if harbor_missing(db) else None
+    if demo_present(db) and not only:
         return {"loaded": False, "detail": "Demo data is already loaded"}
     preset = os.environ.get("KESTREL_DEMO_PASSWORD")
     os.environ["KESTREL_DEMO_PASSWORD"] = preset or secrets.token_urlsafe(10)
     try:
-        creds = seed_demo(db, force=True)
+        creds = seed_demo(db, force=True, only=only)
     finally:
         if not preset:
             os.environ.pop("KESTREL_DEMO_PASSWORD", None)
