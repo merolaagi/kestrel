@@ -145,6 +145,7 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.1.1:** `install-launchd.sh` falls back to `launchctl load` when `bootstrap` fails, waits until Kestrel answers, and prints the launchd status and log if it doesn't.
 - **2.1.0:**
   - FinOps auto-routing and agent; compliance scanning and agent.
   - Shadow-AI discovery (Lookout) with log upload and push.
