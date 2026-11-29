@@ -1,6 +1,47 @@
-# Kestrel · AI usage governance
+# Kestrel · build with AI, governed
 
-Kestrel meters, governs and coaches how companies use AI.
+Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
+
+## Studio (v2)
+
+- **AI engine.** A chat home with three modes:
+  - *Build:* Architect asks what you need and drafts a spec.
+  - *Chat:* any model in the catalog.
+  - *Talk to an agent:* any agent your company built.
+- **Echo (duplicate hints).** Every new idea is compared with the builds you can see, using TF-IDF over names, descriptions and prompts. Above the Settings threshold, Echo shows the matches. You can reuse one, fork one, or state how yours differs. Creating it anyway requires that deviation note, which is stored on the build.
+- **Builder canvas.** Drag-and-drop blocks grouped like DNN AgentLab's anatomy:
+  - *Senses:* input and output (output can also post to Slack or Teams).
+  - *Brain:* a model, any provider, with instructions.
+  - *Memory:* a knowledge base, or standing context.
+  - *Hands:* web search, read page, HTTP/API with vault credentials, Python sandbox, sub-agents.
+  - *Nervous system:* router and merge.
+  - *Immune system:* a guard (redacts personal data, blocks injection) and a critic.
+- **Starter templates.** Single agent, ReAct, RAG, planner–executor–critic, debate, guarded triage, supervisor.
+- **Every build has:**
+  - versions and restore
+  - forks that remember where they came from
+  - comments
+  - visibility: private, team, company or public
+  - test runs with a full trace (each step, tool call, tokens and cost)
+  - schedules, which can post results to Slack or Teams
+  - sharing to Slack or Teams
+- **Generated apps.** Architect writes a single-file web app, served at `/apps/<slug>` in a sandboxed origin: it cannot read Kestrel's data or your session. It calls its linked agent through `kestrel.ask()` with a short-lived signed token, and usage is metered to the viewer.
+- **Knowledge bases.** Upload PDF, Word, text, Markdown, CSV, JSON or HTML. Documents are split into passages and searched with BM25; no embedding provider is needed.
+- **Vault.** Per-company API credentials for the HTTP block, encrypted. Agents never see the values, and they are only sent to domains the block allows.
+- **Python sandbox.** Ported from AgentLab. The code runs in a throwaway folder with no secrets, CPU, memory and file limits, and an audit-hook guard: no network, no programs, writes only to its folder. It also runs inside macOS `sandbox-exec` or Linux `unshare -rn`.
+- **Slack.**
+  - Events API (mentions and direct messages) and a `/kestrel` command, both verified with HMAC signatures.
+  - Commands: `list`, `use <agent>`, `<agent>: question`.
+  - Each Slack user is matched to a Kestrel person by email, and their usage is metered to them.
+  - An app manifest generator.
+- **Microsoft Teams.**
+  - A Bot Framework endpoint that checks the JWT against Microsoft's keys, the audience and the serviceUrl.
+  - Personal, team and group chats.
+  - A downloadable Teams app package.
+- **Alerts.** Slack incoming webhooks and Teams Workflows webhooks carry Scout findings, failed runs, shared builds and scheduled results.
+
+Everything the Studio runs goes through the same governance as the gateway: company model policy, department hard caps and per-person metering.
+
 
 - **Gateway** (OpenAI-compatible, `/v1/chat/completions` and `/v1/models`): personal keys, routing to Anthropic, OpenAI, Gemini, OpenRouter, Ollama or the built-in simulator. Streaming is supported. Every call is metered: model, tokens, cost, latency, bytes and kind of work.
 - **Governance**: per-company model policy (allow and block lists, highest tier, required task tags), per-department monthly budgets with soft or hard caps, per-key rate limits.
@@ -77,6 +118,13 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.0.0:**
+  - The AI engine with Architect and Echo.
+  - The Builder canvas: AgentLab-style blocks, six tools, routers, guards and critics.
+  - Workflows, generated sandboxed apps, knowledge bases, the vault and schedules.
+  - Two-way Slack and Teams, plus alert webhooks.
+  - Governance applies to every run.
+  - Fixed `/api/me` returning the email-setup flag in place of the user's email.
 - **1.1.1:** the tunnel route script finds the cloudflared service and config it actually uses, detects tunnels managed from the Cloudflare dashboard, restarts the right service, and checks the public URL.
 - **1.1.0:**
   - Email sign-up, with a first-run owner setup.

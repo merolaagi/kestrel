@@ -89,7 +89,7 @@ def me(pr: Principal = Depends(current), db: DB = Depends(get_db)):
     return {"id": p.id, "name": p.name, "email": p.email, "title": p.title, "role": p.role,
             "company": {"id": co.id, "name": co.name} if co else None,
             "department": {"id": de.id, "name": de.name} if de else None,
-            "csrf": pr.session.csrf, "helper_llm": llm.available(), "email": mailer.enabled(),
+            "csrf": pr.session.csrf, "helper_llm": llm.available(), "email_enabled": mailer.enabled(),
             "providers": {pv: P.configured(pv) for pv in ("anthropic", "openai", "google", "openrouter", "ollama", "simulated")},
             "can": {"name_individuals": pr.can_name_individuals(de) if pr.role == "dept_head" else pr.can_name_individuals(),
                     "manage": pr.role in MANAGERS, "admin": pr.role in ADMINS, "owner": pr.is_owner}}
@@ -313,8 +313,10 @@ def list_outcomes(dept_id: int, limit: int = 50, pr: Principal = Depends(current
 
 # ------------------------------------------------------------------ agents
 @api.post("/agents/scout/run")
-def run_scout(request: Request, pr: Principal = Depends(require(*ADMINS)), db: DB = Depends(get_db)):
+async def run_scout(request: Request, pr: Principal = Depends(require(*ADMINS)), db: DB = Depends(get_db)):
     ar = scout.run(db, pr.id)
+    from .main import post_new_findings
+    await post_new_findings(ar.started_at)
     audit(db, pr, "agent.scout_run", "agent_run", ar.id, {"summary": ar.summary}, ip=client_ip(request))
     db.commit()
     return {"id": ar.id, "status": ar.status, "summary": ar.summary}

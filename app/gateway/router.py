@@ -17,9 +17,10 @@ from sqlalchemy import select
 from .. import settings_store as S
 from ..db import SessionLocal
 from ..models import TASK_TYPES, ApiKey, Budget, ModelPrice, Person, Policy, UsageEvent, utcnow
-from ..pricing import TIER_ORDER, cost
+from ..pricing import cost
 from ..security import token_hash
 from ..services.analytics import month_key, mtd_spend_for_dept
+from ..services.governance import policy_block as _policy_block
 from . import providers as P
 
 log = logging.getLogger("kestrel.gateway")
@@ -109,18 +110,6 @@ async def list_models(request: Request):
         return {"object": "list", "data": out}
     finally:
         db.close()
-
-
-def _policy_block(pol: Policy | None, m: ModelPrice) -> str | None:
-    if pol is None:
-        return None
-    if m.model in (pol.blocked_models or []):
-        return f"{m.model} is blocked by your company's policy"
-    if pol.allowed_models and m.model not in pol.allowed_models:
-        return f"{m.model} is not on your company's allowed list"
-    if TIER_ORDER.get(m.tier, 0) > TIER_ORDER.get(pol.max_tier or "frontier", 3):
-        return f"{m.model} is a {m.tier} model; your company allows up to {pol.max_tier}"
-    return None
 
 
 @router.post("/chat/completions")

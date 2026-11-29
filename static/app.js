@@ -16,6 +16,7 @@ const PAGES = {
   import: ['owner', 'company_admin'],
   directory: ['owner', 'company_admin', 'dept_head'],
   settings: ['owner'],
+  integrations: ['owner', 'company_admin'],
 };
 const ADMIN = r => r === 'owner' || r === 'company_admin';
 const MANAGER = r => ADMIN(r) || r === 'dept_head';
@@ -44,7 +45,7 @@ async function api(path, opt = {}) {
   const r = await fetch(path, o);
   if (r.status === 401 && !path.startsWith('/api/auth')) { showLogin(); throw new Error('Signed out'); }
   let j = null; try { j = await r.json(); } catch (_) { /* empty body */ }
-  if (!r.ok) throw new Error((j && (j.detail || (j.error && j.error.message))) || r.statusText);
+  if (!r.ok) { const d = j && j.detail; const err = new Error(d && typeof d === 'object' ? (d.message || JSON.stringify(d)) : (d || (j && j.error && j.error.message) || r.statusText)); err.status = r.status; err.data = d; throw err; }
   return j;
 }
 const q = (extra = {}) => { const p = new URLSearchParams(); p.set('days', S.days);
@@ -447,7 +448,7 @@ const A = {
       <label class="f">Title<input name="title"></label><label class="f">Department<select name="department_id"><option value="">—</option>${deptsOf(cid).map(d => `<option value="${d.id}">${E(d.name)}</option>`).join('')}</select></label>
       <label class="f">Role<select name="role">${['member', 'analyst', 'dept_head', 'company_admin'].map(r => `<option value="${r}">${r.replace('_', ' ')}</option>`).join('')}</select></label>
       <label class="f">Password (optional)<input name="password" type="password" minlength="10" autocomplete="new-password"></label></div>
-      <p class="note">${S.me.email ? 'Leave the password blank and they get an email invitation to choose their own.' : 'Leave the password blank for a key-only person. Set up Email in Settings to send invitations.'}</p>`, 'Add');
+      <p class="note">${S.me.email_enabled ? 'Leave the password blank and they get an email invitation to choose their own.' : 'Leave the password blank for a key-only person. Set up Email in Settings to send invitations.'}</p>`, 'Add');
     if (!v) return; const body = { ...v, company_id: cid, department_id: v.department_id ? +v.department_id : null }; if (!body.password) delete body.password;
     try { const r = await api('/api/directory/people', { method: 'POST', body }); toast(r.invited ? 'Person added and invitation emailed' : 'Person added'); R.directory(); } catch (e) { toast(e.message, true); }
   },
@@ -481,7 +482,7 @@ const A = {
 };
 document.addEventListener('click', e => {
   const av = e.target.closest('[data-view-go]'); if (av) { e.preventDefault(); AUTH.view = av.dataset.viewGo; authView(AUTH.view); return; }
-  const g = e.target.closest('[data-go]'); if (g && S.shell) { e.preventDefault(); S.shell.show(g.dataset.go); $('#byPanel').hidden = true; return; }
+  const g = e.target.closest('[data-go]'); if (g && S.shell) { e.preventDefault(); if (g.dataset.build) S.build = +g.dataset.build; S.shell.show(g.dataset.go); $('#byPanel').hidden = true; return; }
   const t = e.target.closest('[data-act]'); if (t && A[t.dataset.act]) { e.preventDefault(); A[t.dataset.act](t); }
 });
 
@@ -559,9 +560,7 @@ async function boot() {
   document.querySelectorAll('.ink-main section[data-page]').forEach(s => { if (!PAGE_OK(s.dataset.page)) s.remove(); });
   await loadScope(); bindScope(); Bystander.init();
   if (!location.hash && S.me.role === 'owner' && !S.scope.companies.length) location.hash = 'settings';
-  if (!location.hash && S.me.role === 'company_admin' && !deptsOf(S.company).length) location.hash = 'directory';
-  if (!location.hash && S.me.role === 'member') location.hash = 'mine';
-  if (!location.hash && S.me.role === 'dept_head') location.hash = 'departments';
+  if (!location.hash) location.hash = 'engine';
   S.shell = Ink.shell({ storageKey: 'kestrel', searchPlaceholder: 'Search pages and departments',
     onShow: p => { S.page = p; if (R[p]) R[p](); Bystander.nudges(); },
     search: async qv => deptsOf(S.company).filter(d => d.name.toLowerCase().includes(qv)).slice(0, 5)
@@ -572,5 +571,6 @@ async function boot() {
 function showDemoAccounts(lines) {
   dialog('Demo fleet loaded', `<p>Five sample companies with 60 days of simulated usage are loaded. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');
 }
+window.K = { R, A, S, api, E, $, toast, dialog, guard, money, num, tok, when, kpi, empty, meter, stage, sev, deptsOf, drawScope, loadScope, PAGE_OK: p => PAGE_OK(p) };
 boot();
 })();

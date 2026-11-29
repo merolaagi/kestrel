@@ -380,12 +380,13 @@ def load_demo(db: DB, owner: Person) -> dict:
     from .seed import demo_present, seed_demo
     if demo_present(db):
         return {"loaded": False, "detail": "Demo data is already loaded"}
-    pw = secrets.token_urlsafe(10)
-    os.environ["KESTREL_DEMO_PASSWORD"] = pw
+    preset = os.environ.get("KESTREL_DEMO_PASSWORD")
+    os.environ["KESTREL_DEMO_PASSWORD"] = preset or secrets.token_urlsafe(10)
     try:
         creds = seed_demo(db, force=True)
     finally:
-        os.environ.pop("KESTREL_DEMO_PASSWORD", None)
+        if not preset:
+            os.environ.pop("KESTREL_DEMO_PASSWORD", None)
     scout.run(db, owner.id)
     return {"loaded": True, "accounts": creds}
 

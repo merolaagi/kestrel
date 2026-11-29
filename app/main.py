@@ -16,6 +16,8 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .accounts import router as accounts
+from .integrations.routes import router as integrations
+from .studio_api import api as studio, apps as hosted_apps
 from .api import api
 from .config import ROOT, settings
 from .db import SessionLocal, engine
@@ -50,9 +52,28 @@ async def scout_loop() -> None:
                     if db.scalar(text("select count(*) from companies")):
                         ar = await asyncio.to_thread(scout.run, db, None)
                         log.info("scheduled scout: %s", ar.summary)
+                        await post_new_findings(ar.started_at)
             except Exception:  # noqa: BLE001
                 log.exception("scheduled scout failed")
+        try:
+            from .studio_api import run_due_schedules
+            n = await run_due_schedules()
+            if n:
+                log.info("ran %d scheduled builds", n)
+        except Exception:  # noqa: BLE001
+            log.exception("schedules failed")
         await asyncio.sleep(30)
+
+
+async def post_new_findings(since) -> None:
+    """Send findings Scout just filed to each company's Slack/Teams alert channels."""
+    from .integrations import notify
+    from .models import Finding
+    with SessionLocal() as db:
+        rows = [(f.company_id, f.title, f.body) for f in db.scalars(
+            __import__("sqlalchemy").select(Finding).where(Finding.ts >= since, Finding.company_id.isnot(None)).limit(50))]
+    for cid, title, body in rows:
+        await notify.finding(cid, title, body[:1500])
 
 
 @asynccontextmanager
@@ -85,12 +106,12 @@ def create_app() -> FastAPI:
         resp.headers["X-Request-Id"] = rid
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "same-origin"
-        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        if not request.url.path.startswith("/v1"):
+        if not request.url.path.startswith(("/v1", "/apps/")):
             resp.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
+                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src 'self'; "
                 "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
             resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
@@ -122,6 +143,9 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
 
     app.include_router(accounts)
+    app.include_router(studio)
+    app.include_router(hosted_apps)
+    app.include_router(integrations)
     app.include_router(api)
     app.include_router(gateway)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")

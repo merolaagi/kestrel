@@ -75,6 +75,13 @@
 </header>
 <div class="ink-shell">
   <nav class="ink-nav" aria-label="Pages">
+    <div class="grp">Studio</div>
+    <a href="#engine" data-page="engine" data-icon="brain">AI engine</a>
+    <a href="#library" data-page="library" data-icon="grid">Library</a>
+    <a href="#studio" data-page="studio" data-icon="layers">Builder</a>
+    <a href="#runs" data-page="runs" data-icon="play">Runs</a>
+    <a href="#knowledge" data-page="knowledge" data-icon="reports">Knowledge</a>
+    <a href="#swarm" data-page="swarm" data-icon="graph">Swarm</a>
     <div class="grp">Overview</div>
     <a href="#fleet" data-page="fleet" data-icon="world">Fleet</a>
     <a href="#spend" data-page="spend" data-icon="trend">Spend &amp; tokens</a>
@@ -84,7 +91,7 @@
     <a href="#departments" data-page="departments" data-icon="finance">Departments</a>
     <a href="#roi" data-page="roi" data-icon="growth">ROI goals</a>
     <a href="#people" data-page="people" data-icon="people">People</a>
-    <div class="grp">Agents</div>
+    <div class="grp">Governance</div>
     <a href="#scout" data-page="scout" data-icon="radar">Scout</a>
     <a href="#findings" data-page="findings" data-icon="decisions">Findings</a>
     <a href="#audit" data-page="audit" data-icon="shield">Audit log</a>
@@ -95,11 +102,19 @@
     <a href="#import" data-page="import" data-icon="inbox">Import usage</a>
     <div class="grp">Admin</div>
     <a href="#directory" data-page="directory" data-icon="grid">Directory</a>
+    <a href="#integrations" data-page="integrations" data-icon="network">Integrations</a>
     <a href="#settings" data-page="settings" data-icon="settings">Settings</a>
     <a href="#account" data-page="account" data-icon="edit">Account</a>
   </nav>
   <main class="ink-main">
-    <section data-page="fleet"><h1>Fleet</h1><p class="lede">Every company on Kestrel, scored for AI maturity. Newcomers float to the top.</p><div id="fleetBody"></div></section>
+    <section data-page="engine"><div id="engineBody"></div></section>
+    <section data-page="library" hidden><h1>Library</h1><p class="lede">Everything your company has built: agents, workflows and apps. Reuse before you rebuild.</p><div id="libBody"></div></section>
+    <section data-page="studio" hidden><div id="stuBody"></div></section>
+    <section data-page="runs" hidden><h1>Runs</h1><div id="runsBody"></div></section>
+    <section data-page="knowledge" hidden><h1>Knowledge</h1><p class="lede">Documents your agents can search. Attach a knowledge base to a Model block on the canvas.</p><div id="kbBody"></div></section>
+    <section data-page="swarm" hidden><h1>Swarm</h1><p class="lede">The agents that run Kestrel itself, alongside the ones you build.</p><div id="swarmBody"></div></section>
+    <section data-page="integrations" hidden><h1>Integrations</h1><div id="intBody"></div></section>
+    <section data-page="fleet" hidden><h1>Fleet</h1><p class="lede">Every company on Kestrel, scored for AI maturity. Newcomers float to the top.</p><div id="fleetBody"></div></section>
     <section data-page="spend" hidden><h1>Spend &amp; tokens</h1><div id="spendBody"></div></section>
     <section data-page="models" hidden><h1>Models</h1><div id="modelsBody"></div></section>
     <section data-page="mine" hidden><h1>My usage</h1><div id="mineBody"></div></section>
@@ -134,5 +149,6 @@
 
 <script src="/static/ink.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/studio.js"></script>
 </body>
 </html>

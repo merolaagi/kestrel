@@ -49,6 +49,28 @@ DEFS: list[Def] = [
     Def("openrouter_base_url", "OpenRouter base URL", "Providers", "url", "https://openrouter.ai/api/v1", env="OPENROUTER_BASE_URL"),
     Def("ollama_url", "Ollama URL", "Providers", "url", "", env="OLLAMA_URL",
         help="Local models, e.g. http://127.0.0.1:11434. Leave blank to turn off."),
+    Def("brave_api_key", "Brave Search API key", "Providers", "secret", env="BRAVE_API_KEY",
+        help="Web search for agents. Without it, agents search DuckDuckGo (no key, lower limits)."),
+    # Studio
+    Def("default_chat_model", "Default model in the AI engine", "Studio", "str", "claude-sonnet-5-5", env="KESTREL_CHAT_MODEL",
+        help="Used when someone does not pick a model. Falls back to a simulated model if its provider is off."),
+    Def("architect_model", "Architect and app-builder model", "Studio", "str", "claude-sonnet-5-5", env="KESTREL_ARCHITECT_MODEL",
+        help="The model that turns ideas into build specs and writes generated apps."),
+    Def("echo_threshold", "Duplicate hint threshold", "Studio", "float", 0.32, minimum=0.05, maximum=0.95,
+        help="How similar (0–1) an idea must be to an existing build before Echo warns it may be a duplicate."),
+    Def("sandbox_seconds", "Python tool time limit (seconds)", "Studio", "int", 20, minimum=2, maximum=300),
+    Def("http_allow_private", "HTTP tool may call private network addresses", "Studio", "bool", False,
+        help="Off blocks agents from reaching localhost and LAN addresses (SSRF protection). Turn on only to let agents call your own services."),
+    Def("public_apps", "Allow public app links", "Studio", "bool", False,
+        help="Lets owners share generated apps with people who are not signed in. Usage is billed to the app's owner."),
+    # Slack and Teams
+    Def("slack_bot_token", "Slack bot token", "Slack & Teams", "secret", env="SLACK_BOT_TOKEN", help="xoxb-… from your Slack app (OAuth & Permissions)."),
+    Def("slack_signing_secret", "Slack signing secret", "Slack & Teams", "secret", env="SLACK_SIGNING_SECRET",
+        help="Basic Information → App Credentials. Every Slack request is verified with it."),
+    Def("teams_app_id", "Teams bot app ID", "Slack & Teams", "str", "", env="TEAMS_APP_ID", help="Microsoft App ID of your Azure Bot."),
+    Def("teams_app_password", "Teams bot client secret", "Slack & Teams", "secret", env="TEAMS_APP_PASSWORD"),
+    Def("teams_tenant_id", "Teams bot tenant ID", "Slack & Teams", "str", "", env="TEAMS_TENANT_ID",
+        help="For a single-tenant Azure Bot. Leave blank for multi-tenant."),
     # Gateway
     Def("allow_simulated", "Serve simulated models", "Gateway", "bool", True, env="KESTREL_ALLOW_SIM",
         help="kestrel-sim-* models answer without any provider key. Useful for demos and testing; turn off in production."),
@@ -216,3 +238,17 @@ def public_view() -> list[dict]:
             item["value"] = v
         out.append(item)
     return out
+
+
+def seal(value: str) -> str:
+    """Encrypt a secret for storage (vault entries, webhook URLs)."""
+    return _fernet.encrypt(value.encode()).decode() if value else ""
+
+
+def unseal(value: str) -> str:
+    if not value:
+        return ""
+    try:
+        return _fernet.decrypt(value.encode()).decode()
+    except InvalidToken:
+        return ""
