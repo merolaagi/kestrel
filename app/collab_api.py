@@ -58,6 +58,7 @@ def post_out(db: DB, p: Post, replies: int = 0) -> dict:
 @api.get("/channels")
 def list_channels(company_id: int | None = None, pr: Principal = Depends(current), db: DB = Depends(get_db)):
     cid = cid_for(db, pr, company_id)
+    CE.ensure_channels(db, cid)
     rows = list(db.scalars(select(Channel).where(Channel.company_id == cid, Channel.archived.is_(False)).order_by(Channel.kind, Channel.name)))
     stats = dict(db.execute(select(Post.channel_id, func.max(Post.id)).where(Post.channel_id.in_([c.id for c in rows])).group_by(Post.channel_id)).all())
     counts = dict(db.execute(select(Post.channel_id, func.count(Post.id)).where(Post.channel_id.in_([c.id for c in rows])).group_by(Post.channel_id)).all())
@@ -347,6 +348,7 @@ def activity_feed(company_id: int | None = None, after: int = 0, pr: Principal =
 @api.get("/sync")
 def sync_view(company_id: int | None = None, pr: Principal = Depends(current), db: DB = Depends(get_db)):
     cid = cid_for(db, pr, company_id)
+    CE.ensure_channels(db, cid)
     names, depts = _maps(db, cid)
     tasks = [task_out(t, names, depts) for t in db.scalars(select(Task).where(Task.company_id == cid).order_by(Task.updated_at.desc()).limit(200))]
     cmd = db.scalar(select(Channel).where(Channel.company_id == cid, Channel.kind == "command"))

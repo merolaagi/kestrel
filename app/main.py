@@ -147,6 +147,8 @@ def create_app() -> FastAPI:
                 "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
             resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if request.url.path.startswith("/static/"):
+            resp.headers["Cache-Control"] = "no-cache"  # revalidate (ETag) so a new release is never mixed with old files
         if request.url.path.startswith(("/api", "/v1")):
             log.info("%s %s %s %dms rid=%s", request.method, request.url.path, resp.status_code,
                      (time.monotonic() - t0) * 1000, rid)
@@ -187,9 +189,15 @@ def create_app() -> FastAPI:
     app.include_router(gateway)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+    import re as _re
+    from fastapi.responses import HTMLResponse
+
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+        """index.html with every /static asset stamped with the release, so browsers and the tunnel fetch new files."""
+        html = (STATIC / "index.html").read_text()
+        html = _re.sub(r'(/static/[\w.-]+\.(?:js|css))"', rf'\1?v={__version__}"', html)
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     return app
 

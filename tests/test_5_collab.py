@@ -171,10 +171,10 @@ def test_slack_bridge_both_ways(client, hp, monkeypatch):
 
 def test_isolation(client):
     h = login(client, "admin@northwind.demo", "demo-password-123")
-    names = {c["name"] for c in client.get("/api/channels").json()["channels"]}
-    assert "ai-ideas" not in names
+    mine = {c["id"] for c in client.get("/api/channels").json()["channels"]}
     with SessionLocal() as db:
         hp_ch = db.scalar(select(Channel).join(Company).where(Company.name == "Harbor & Pine", Channel.name == "ai-ideas"))
+    assert hp_ch.id not in mine
     assert client.get(f"/api/channels/{hp_ch.id}/posts").status_code == 404
     assert client.post(f"/api/channels/{hp_ch.id}/posts", headers=h, json={"text": "hi"}).status_code == 404
 
@@ -192,3 +192,19 @@ def test_demo_upgrade_adds_harbor(client):
         hp = db.scalar(select(Company).where(Company.name == "Harbor & Pine"))
         assert db.scalar(select(Channel).where(Channel.company_id == hp.id, Channel.name == "ai-command"))
         assert load_demo(db, owner)["loaded"] is False
+
+
+def test_new_company_gets_channels(client):
+    h = login(client, "admin@northwind.demo", "demo-password-123")
+    chs = client.get("/api/channels").json()["channels"]
+    names = {c["name"] for c in chs}
+    assert {"ai-command", "ai-rollout", "ai-ideas", "ai-risk", "engineering-ai"} <= names
+    cmd = next(c for c in chs if c["kind"] == "command")
+    posts = client.get(f"/api/channels/{cmd['id']}/posts").json()["posts"]
+    assert any(p["text"].startswith("Welcome.") for p in posts) and any(p["brief"] for p in posts)
+    assert len(client.get("/api/channels").json()["channels"]) == len(chs)
+
+
+def test_static_is_versioned(client):
+    html = client.get("/").text
+    assert "/static/collab.js?v=" in html and client.get("/static/collab.js").headers["cache-control"] == "no-cache"

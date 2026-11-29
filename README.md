@@ -177,6 +177,10 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.2.1:**
+  - Every company now gets #ai-command, #ai-rollout, #ai-ideas, #ai-risk and one channel per department the first time anyone opens Channels or Sync, with a welcome and a brief from the Conductor.
+  - Static files are stamped with the release and revalidated, so a browser never mixes old and new scripts. This was the cause of “window.K.md is not a function”.
+
 - **2.2.0:**
   - The crew: 14 role agents led by the Conductor, with data-backed replies, hand-offs, tasks and a daily situation brief.
   - Channels, with two-way Slack and Teams bridging.

@@ -4,10 +4,11 @@
 (function () {
 'use strict';
 const { R, A, S, api, E, $, toast, dialog, guard, when, kpi, empty } = window.K;
-const md = t => window.K.md(t);
+const md = t => (typeof window.K.md === 'function' ? window.K.md(t) : E(t || '').replace(/\n/g, '<br>'));
 const ADMIN = () => ['owner', 'company_admin'].includes(S.me.role);
 const LEAD = () => ['owner', 'company_admin', 'dept_head'].includes(S.me.role);
 const co = (sep = '?') => (S.me.role === 'owner' && S.company ? sep + 'company_id=' + S.company : '');
+let lastCo = null;
 const C = { channel: null, thread: null, latest: 0, tLatest: 0, timer: null, crew: null, mention: [] };
 const STATUS = [['open', 'To do'], ['doing', 'Doing'], ['blocked', 'Blocked'], ['done', 'Done']];
 const initials = n => (n || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
@@ -90,6 +91,7 @@ function composer(id, ph) {
 }
 R.channels = () => guard($('#chBody'), async () => {
   stopPoll();
+  if (lastCo !== S.company) { lastCo = S.company; C.channel = null; C.thread = null; C.crew = null; }
   const d = await api('/api/channels' + co());
   const chs = d.channels;
   if (!C.channel || !chs.some(c => c.id === C.channel)) C.channel = (chs.find(c => c.kind === 'command') || chs[0] || {}).id || null;

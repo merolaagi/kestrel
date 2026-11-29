@@ -268,6 +268,48 @@ def command_channel(db, cid: int) -> Channel:
     return ch
 
 
+DEFAULT_ROOMS = [
+    ("ai-command", "command", "Where leaders and the crew coordinate AI across the company", None),
+    ("ai-rollout", "project", "Getting every team started: lessons, first uses, wins", ["conductor", "tutor", "coach", "adoption", "delivery"]),
+    ("ai-ideas", "project", "Every AI idea, in one place. Intake sizes it and checks for duplicates", ["conductor", "intake", "delivery", "assay"]),
+    ("ai-risk", "project", "Data protection, unapproved tools and spend", ["conductor", "compliance", "lookout", "finops", "command"]),
+]
+
+
+def ensure_channels(db, cid: int) -> bool:
+    """Every company has the four AI rooms and one room per department; the Conductor greets the company once.
+    Idempotent: fills in whatever is missing (e.g. #ai-command made earlier by a findings post)."""
+    from ..models import Department
+    have = {c.name: c for c in db.scalars(select(Channel).where(Channel.company_id == cid))}
+    made = False
+    for name, kind, topic, crew in DEFAULT_ROOMS:
+        if name not in have:
+            db.add(Channel(company_id=cid, name=name, kind=kind, topic=topic, crew=crew or list(CREW)))
+            made = True
+    dept_rooms = {c.department_id for c in have.values() if c.kind == "department"}
+    for d in db.scalars(select(Department).where(Department.company_id == cid)):
+        slug = re.sub(r"[^a-z0-9]+", "-", d.name.lower()).strip("-")[:70] or f"dept-{d.id}"
+        if d.id not in dept_rooms and f"{slug}-ai" not in have:
+            db.add(Channel(company_id=cid, name=f"{slug}-ai", kind="department", topic=f"{d.name}: using AI in our work",
+                           crew=["conductor", "tutor", "coach", "intake"], department_id=d.id))
+            made = True
+    db.flush()
+    ch = command_channel(db, cid)
+    greeted = db.scalar(select(Post.id).where(Post.channel_id == ch.id, Post.crew_key == "conductor", Post.author_type == "crew",
+                                              Post.text.like("Welcome.%")))
+    has_people = db.scalar(select(Post.id).where(Post.channel_id == ch.id, Post.author_type == "person"))
+    if not greeted and not has_people:
+        create_post(db, ch, "Welcome. I'm the Conductor. The crew and I watch how your company uses AI and help every team get good at it. "
+                            "Ask anything here, mention one of us with @Name (try @Tutor, @Adoption or @FinOps), or post ideas in #ai-ideas.",
+                    "crew", crew_key="conductor")
+        create_post(db, ch, brief_text(db, cid), "crew", crew_key="conductor", meta={"brief": True})
+        log_event(cid, "channel.created", "The crew opened the AI channels", actor="Conductor", actor_type="crew", link="#channels", db=db)
+        made = True
+    if made:
+        db.commit()
+    return made
+
+
 async def post_brief(cid: int) -> int:
     with SessionLocal() as db:
         ch = command_channel(db, cid)
