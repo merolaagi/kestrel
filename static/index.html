@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kestrel · AI usage governance</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/ink.css">
+<link rel="stylesheet" href="/static/kestrel.css">
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <div class="ink-brand"><b>Kestrel</b><small>AI usage governance</small></div>
+    <label>Email<input name="email" type="email" required autocomplete="username"></label>
+    <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="btn primary" type="submit">Sign in</button>
+    <p class="note" id="loginErr" role="alert"></p>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header class="ink-header">
+  <div class="ink-brand"><b>Kestrel</b><small>AI usage governance</small></div>
+  <div class="scope">
+    <select id="scCompany" aria-label="Company"></select>
+    <select id="scDept" aria-label="Department"></select>
+    <select id="scDays" aria-label="Period"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>
+  </div>
+  <div class="ink-search"></div>
+  <button class="ink-tool" data-ink="theme"></button>
+  <button class="ink-tool" id="whoBtn" data-go="account"></button>
+</header>
+<div class="ink-shell">
+  <nav class="ink-nav" aria-label="Pages">
+    <div class="grp">Overview</div>
+    <a href="#fleet" data-page="fleet" data-icon="world">Fleet</a>
+    <a href="#spend" data-page="spend" data-icon="trend">Spend &amp; tokens</a>
+    <a href="#models" data-page="models" data-icon="layers">Models</a>
+    <a href="#mine" data-page="mine" data-icon="people">My usage</a>
+    <div class="grp">Departments</div>
+    <a href="#departments" data-page="departments" data-icon="finance">Departments</a>
+    <a href="#roi" data-page="roi" data-icon="growth">ROI goals</a>
+    <a href="#people" data-page="people" data-icon="people">People</a>
+    <div class="grp">Agents</div>
+    <a href="#scout" data-page="scout" data-icon="radar">Scout</a>
+    <a href="#findings" data-page="findings" data-icon="decisions">Findings</a>
+    <a href="#audit" data-page="audit" data-icon="shield">Audit log</a>
+    <div class="grp">Gateway</div>
+    <a href="#keys" data-page="keys" data-icon="plug">Keys</a>
+    <a href="#quickstart" data-page="quickstart" data-icon="play">Quickstart</a>
+    <a href="#policies" data-page="policies" data-icon="settings">Policies</a>
+    <a href="#import" data-page="import" data-icon="inbox">Import usage</a>
+    <div class="grp">Admin</div>
+    <a href="#directory" data-page="directory" data-icon="grid">Directory</a>
+    <a href="#account" data-page="account" data-icon="edit">Account</a>
+  </nav>
+  <main class="ink-main">
+    <section data-page="fleet"><h1>Fleet</h1><p class="lede">Every company on Kestrel, scored for AI maturity. Newcomers float to the top.</p><div id="fleetBody"></div></section>
+    <section data-page="spend" hidden><h1>Spend &amp; tokens</h1><div id="spendBody"></div></section>
+    <section data-page="models" hidden><h1>Models</h1><div id="modelsBody"></div></section>
+    <section data-page="mine" hidden><h1>My usage</h1><div id="mineBody"></div></section>
+    <section data-page="departments" hidden><h1>Departments</h1><div id="deptBody"></div></section>
+    <section data-page="roi" hidden><h1>ROI goals</h1><div id="roiBody"></div></section>
+    <section data-page="people" hidden><h1>People</h1><div id="peopleBody"></div></section>
+    <section data-page="scout" hidden><h1>Scout</h1><p class="lede">The hawk-eye agent. It scores every department, spots who is new to AI, and proposes a kick-start. Nothing changes until a person approves.</p><div id="scoutBody"></div></section>
+    <section data-page="findings" hidden><h1>Findings</h1><div id="findingsBody"></div></section>
+    <section data-page="audit" hidden><h1>Audit log</h1><div id="auditBody"></div></section>
+    <section data-page="keys" hidden><h1>Gateway keys</h1><div id="keysBody"></div></section>
+    <section data-page="quickstart" hidden><h1>Quickstart</h1><div id="qsBody"></div></section>
+    <section data-page="policies" hidden><h1>Policies</h1><div id="polBody"></div></section>
+    <section data-page="import" hidden><h1>Import usage</h1><div id="importBody"></div></section>
+    <section data-page="directory" hidden><h1>Directory</h1><div id="dirBody"></div></section>
+    <section data-page="account" hidden><h1>Account</h1><div id="acctBody"></div></section>
+  </main>
+  <aside class="ink-toc"></aside>
+</div>
+
+<button id="byBtn" class="by-fab" aria-expanded="false" aria-controls="byPanel"></button>
+<aside id="byPanel" class="by-panel" hidden aria-label="Bystander helper">
+  <div class="by-head"><b>Bystander</b><small id="bySrc"></small><button class="ink-tool" id="byClose" aria-label="Close">✕</button></div>
+  <div id="byNudges" class="by-nudges"></div>
+  <div id="byLog" class="by-log" aria-live="polite"></div>
+  <form id="byForm" class="by-form"><input id="byQ" placeholder="Ask about spend, models, budgets, ROI…" maxlength="1000" autocomplete="off"><button class="btn primary">Ask</button></form>
+</aside>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"><h3 id="dlgTitle"></h3><div id="dlgBody"></div><div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="dlgOk">Save</button></div></form></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="/static/ink.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

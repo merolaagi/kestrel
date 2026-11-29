@@ -1,0 +1,127 @@
+"""Kestrel: AI usage governance. App factory, middleware, scheduled agents, health checks."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from .api import api
+from .config import ROOT, settings
+from .db import SessionLocal, engine
+from .gateway.router import router as gateway
+
+__version__ = "1.0.0"  # keep in sync with VERSION
+log = logging.getLogger("kestrel")
+STATIC = ROOT / "static"
+
+
+def migrate() -> None:
+    from alembic import command
+    from alembic.config import Config
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", settings.database_url)
+    command.upgrade(cfg, "head")
+
+
+async def scout_loop() -> None:
+    from .agents import scout
+    await asyncio.sleep(5)
+    while True:
+        try:
+            with SessionLocal() as db:
+                ar = await asyncio.to_thread(scout.run, db, None)
+                log.info("scheduled scout: %s", ar.summary)
+        except Exception:  # noqa: BLE001
+            log.exception("scheduled scout failed")
+        await asyncio.sleep(max(5, settings.scout_interval_minutes) * 60)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    migrate()
+    from .seed import bootstrap
+    bootstrap()
+    task = asyncio.create_task(scout_loop()) if settings.scout_interval_minutes > 0 else None
+    log.info("Kestrel %s ready on %s:%s (%s)", __version__, settings.host, settings.port, settings.env)
+    yield
+    if task:
+        task.cancel()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Kestrel", version=__version__, lifespan=lifespan,
+                  docs_url=None if settings.is_prod else "/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    @app.middleware("http")
+    async def frame(request: Request, call_next):
+        rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        t0 = time.monotonic()
+        try:
+            resp = await call_next(request)
+        except Exception:  # noqa: BLE001
+            log.exception("unhandled error rid=%s %s %s", rid, request.method, request.url.path)
+            resp = JSONResponse({"detail": "Internal error", "request_id": rid}, status_code=500)
+        resp.headers["X-Request-Id"] = rid
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Referrer-Policy"] = "same-origin"
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if not request.url.path.startswith("/v1"):
+            resp.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
+                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        if settings.cookie_secure:
+            resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if request.url.path.startswith(("/api", "/v1")):
+            log.info("%s %s %s %dms rid=%s", request.method, request.url.path, resp.status_code,
+                     (time.monotonic() - t0) * 1000, rid)
+        return resp
+
+    @app.exception_handler(RequestValidationError)
+    async def _val(request: Request, exc: RequestValidationError):
+        msgs = [f"{'.'.join(str(x) for x in e.get('loc', [])[1:]) or 'body'}: {e.get('msg')}" for e in exc.errors()]
+        return JSONResponse({"detail": "; ".join(msgs)[:600]}, status_code=422)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(request: Request, exc: StarletteHTTPException):
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz():
+        return {"ok": True, "version": __version__}
+
+    @app.get("/readyz", include_in_schema=False)
+    def readyz():
+        try:
+            with engine.connect() as c:
+                c.execute(text("select 1"))
+            return {"ok": True}
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
+
+    app.include_router(api)
+    app.include_router(gateway)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+    return app
+
+
+app = create_app()
