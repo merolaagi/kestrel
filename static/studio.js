@@ -175,13 +175,15 @@ R.library = () => guard($('#libBody'), async () => {
 });
 A.newBuild = async () => {
   await catalog();
-  const v = await dialog('New build', `<div class="fgrid"><label class="f">Name<input name="name" required minlength="2"></label>
+  const pickCo = S.me.role === 'owner' && !S.company && !S.me.company;
+  const v = await dialog('New build', `${pickCo ? `<label class="f">For which company<select name="company">${(S.scope.companies || []).map(c => `<option value="${c.id}">${E(c.name)}</option>`).join('')}</select></label>` : ''}<div class="fgrid"><label class="f">Name<input name="name" required minlength="2"></label>
     <label class="f">Kind<select name="kind"><option value="agent">Agent</option><option value="workflow">Workflow</option><option value="app">App</option></select></label></div>
     <label class="f">What it does<textarea name="description" rows="3" required></textarea></label>
     <div class="fgrid"><label class="f">Start from<select name="template">${Object.entries(ST.catalog.templates).map(([k, l]) => `<option value="${k}">${E(l)}</option>`).join('')}</select></label>
     <label class="f">Model<select name="model">${modelOptions('')}</select></label></div>
     <label class="f">Who can see it<select name="visibility"><option value="team">My team</option><option value="company">Whole company</option><option value="private">Only me</option></select></label>`, 'Create');
   if (!v) return;
+  if (v.company) { S.company = +v.company; delete v.company; window.K.drawScope(); }
   const b = await createWithEcho('/api/builds', { ...v, app_prompt: v.description });
   if (b) { S.build = b.id; S.shell.show('studio'); }
 };

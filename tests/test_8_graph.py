@@ -84,3 +84,16 @@ def test_convert_flow_to_graph(client):
     bid = _build(client, h, "Converted", g)
     out = _wait(client, client.post(f"/api/builds/{bid}/run", headers=h, json={"input": "search the latest news on solar panels"}).json()["id"])
     assert out["status"] == "ok", out["error"]
+
+
+def test_owner_builds_inside_picked_company(client):
+    from tests.conftest import login
+    h = login(client, "owner@test.local", "owner-password-123")
+    body = {"name": "Owner graph agent", "kind": "agent", "description": "Answers questions with tools in a loop", "template": "lg_react"}
+    r = client.post("/api/builds", json=body, headers=h)
+    assert r.status_code == 400 and "company menu" in r.json()["detail"]
+    cid = client.get("/api/scope").json()["companies"][0]["id"]
+    r = client.post("/api/builds", json=body, headers={**h, "x-kestrel-company": str(cid)})
+    assert r.status_code == 200, r.text
+    b = client.get(f"/api/builds/{r.json()['id']}").json()
+    assert b["graph"]["mode"] == "graph"

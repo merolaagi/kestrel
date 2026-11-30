@@ -62,7 +62,11 @@ def _build(db: DB, pr: Principal, bid: int, edit: bool = False) -> Build:
 
 def _company_id(pr: Principal) -> int:
     if pr.person.company_id is None:
-        raise HTTPException(400, "Your account has no company. Owners: create one in Directory, or sign up as a company.")
+        if pr.scope_company:
+            return pr.scope_company
+        if pr.is_owner:
+            raise HTTPException(400, "Pick the company this is for in the company menu at the top, then try again.")
+        raise HTTPException(400, "Your account has no company. Ask an administrator to add you to one.")
     return pr.person.company_id
 
 

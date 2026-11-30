@@ -44,6 +44,7 @@ const empty = t => `<div class="empty">${E(t)}</div>`;
 async function api(path, opt = {}) {
   const o = { method: opt.method || 'GET', headers: {}, credentials: 'same-origin' };
   if (o.method !== 'GET' && S.me) o.headers['x-csrf-token'] = S.me.csrf;
+  if (S.me && S.me.role === 'owner' && S.company) o.headers['x-kestrel-company'] = String(S.company);
   if (opt.form) o.body = opt.form;
   else if (opt.body !== undefined) { o.headers['content-type'] = 'application/json'; o.body = JSON.stringify(opt.body); }
   const r = await fetch(path, o);

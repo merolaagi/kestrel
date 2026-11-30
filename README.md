@@ -240,6 +240,10 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.6.1:**
+  - The platform owner can create builds. An owner belongs to no company, so New build asks which company the build is for, and Builder actions use the company picked in the menu at the top.
+  - 88 tests.
+
 - **2.6.0:**
   - Graph mode in the Builder: LangGraph-style state machines with loops drawn on the board, conditional wires, editable state, per-step state in the Timeline, and forks from any step.
   - Convert a flow design to graph mode; four ready-made graph designs; one-to-one LangGraph export; safety checks for graphs.

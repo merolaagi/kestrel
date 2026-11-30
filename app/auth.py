@@ -23,6 +23,7 @@ CSRF_HEADER = "x-csrf-token"
 class Principal:
     person: Person
     session: Session | None = None
+    scope_company: int | None = None  # owners: the company picked in the scope bar (x-kestrel-company)
 
     @property
     def id(self) -> int:
@@ -114,11 +115,24 @@ def current(request: Request, db: DB = Depends(get_db)) -> Principal:
         sent = request.headers.get(CSRF_HEADER, "")
         if not sent or not hmac.compare_digest(sent, pr.session.csrf):
             raise HTTPException(403, "CSRF token missing or invalid")
+    _scope(request, db, pr)
     return pr
 
 
+def _scope(request: Request, db, pr: Principal) -> None:
+    """An owner belongs to no company; the company picked in the scope bar is where their builds live."""
+    raw = request.headers.get("x-kestrel-company", "")
+    if pr.is_owner and raw.isdigit():
+        from .models import Company
+        if db.get(Company, int(raw)) is not None:
+            pr.scope_company = int(raw)
+
+
 def optional(request: Request, db: DB = Depends(get_db)) -> Principal | None:
-    return _load(request, db)
+    pr = _load(request, db)
+    if pr is not None:
+        _scope(request, db, pr)
+    return pr
 
 
 def require(*roles: str):
