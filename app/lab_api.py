@@ -47,6 +47,17 @@ def lab_safety(body: GraphIn, pr: Principal = Depends(current)):
     return safety.analyze(body.graph)
 
 
+class MathsIn(BaseModel):
+    graph: dict
+    node: str | None = None
+
+
+@api.post("/lab/maths")
+def lab_maths(body: MathsIn, pr: Principal = Depends(current)):
+    from .engine import maths
+    return maths.explain(body.graph, body.node)
+
+
 @api.post("/lab/code")
 def lab_code(body: GraphIn, pr: Principal = Depends(current)):
     return codegen.generate(body.graph, body.target, name=body.name, url=S.get("public_url") or "https://your-kestrel",

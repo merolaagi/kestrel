@@ -28,7 +28,7 @@ def agent(system: str, tools: tuple = (), guard: bool = False, critic: str = "",
     edges.append({"from": prev, "to": "brain"})
     for i, t in enumerate(tools + (("context",) if context else ())):
         extra = {"text": context} if t == "context" else {}
-        nodes.append(_n(f"t{i}", t, x - 120 + i * 130, 380, **extra))
+        nodes.append(_n(f"t{i}", t, x - 100 + i * 210, 380, **extra))
         edges.append({"from": f"t{i}", "to": "brain"})
     prev, x = "brain", x + 260
     if critic:
@@ -47,8 +47,8 @@ def agent(system: str, tools: tuple = (), guard: bool = False, critic: str = "",
 def _planexec():
     return {"nodes": [_n("in", "input", 40, 200), _n("plan", "planner", 260, 200),
                       _n("exec", "llm", 500, 200, "Executor", system="You are the executor. Carry out the plan step by step, using tools, and report results."),
-                      _n("t1", "web_search", 400, 400), _n("t2", "python", 540, 400),
-                      _n("crit", "critic", 760, 200, max_revisions=2), _n("out", "output", 1000, 200), _n("budget", "loop", 40, 400, max_calls=30)],
+                      _n("t1", "web_search", 410, 400), _n("t2", "python", 630, 400),
+                      _n("crit", "critic", 780, 200, max_revisions=2), _n("out", "output", 1020, 200), _n("budget", "loop", 40, 400, max_calls=30)],
             "edges": [{"from": "in", "to": "plan"}, {"from": "plan", "to": "exec"}, {"from": "t1", "to": "exec"}, {"from": "t2", "to": "exec"},
                       {"from": "exec", "to": "crit"}, {"from": "crit", "to": "out"}]}
 
@@ -56,8 +56,8 @@ def _planexec():
 def _longrun():
     return {"nodes": [_n("in", "input", 40, 200), _n("brain", "llm", 300, 200, "Worker", max_steps=12,
                                                        system="You work through long tasks patiently, using tools and keeping notes of what you found."),
-                      _n("t1", "web_search", 180, 400), _n("t2", "web_fetch", 310, 400), _n("sum", "summarizer", 440, 400, limit=6000, keep=4),
-                      _n("mem", "long_mem", 570, 400), _n("out", "output", 580, 200), _n("budget", "loop", 40, 400, max_calls=20)],
+                      _n("t1", "web_search", 60, 400), _n("t2", "web_fetch", 270, 400), _n("sum", "summarizer", 480, 400, limit=6000, keep=4),
+                      _n("mem", "long_mem", 690, 400), _n("out", "output", 620, 200), _n("budget", "loop", 40, 580, max_calls=20)],
             "edges": [{"from": "in", "to": "brain"}, {"from": "t1", "to": "brain"}, {"from": "t2", "to": "brain"},
                       {"from": "sum", "to": "brain"}, {"from": "mem", "to": "brain"}, {"from": "brain", "to": "out"}]}
 
@@ -78,10 +78,10 @@ def _supervisor():
     writer = agent("You turn findings into a clear, well-structured answer for a busy reader.", label="Writer")
     nodes = [_n("in", "input", 40, 220), _n("boss", "llm", 300, 220, "Supervisor", max_steps=8,
                                              system="You are a supervisor. Split the work, hand each part to the right specialist tool, then combine their answers into one."),
-             _n("a1", "agent", 120, 440, name="Researcher", description="Researches a question on the web and returns a sourced summary.", graph=researcher),
-             _n("a2", "agent", 300, 440, name="Analyst", description="Does exact calculations and data analysis with code.", graph=analyst),
-             _n("a3", "agent", 480, 440, name="Writer", description="Writes the final answer clearly.", graph=writer),
-             _n("out", "output", 600, 220), _n("budget", "loop", 40, 440, max_calls=30)]
+             _n("a1", "agent", 60, 440, name="Researcher", description="Researches a question on the web and returns a sourced summary.", graph=researcher),
+             _n("a2", "agent", 280, 440, name="Analyst", description="Does exact calculations and data analysis with code.", graph=analyst),
+             _n("a3", "agent", 500, 440, name="Writer", description="Writes the final answer clearly.", graph=writer),
+             _n("out", "output", 620, 220), _n("budget", "loop", 40, 620, max_calls=30)]
     return {"nodes": nodes, "edges": [{"from": "in", "to": "boss"}, {"from": "a1", "to": "boss"}, {"from": "a2", "to": "boss"},
                                       {"from": "a3", "to": "boss"}, {"from": "boss", "to": "out"}]}
 

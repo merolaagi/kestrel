@@ -222,6 +222,12 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.4.1:**
+  - The Builder now matches DNN's Agent lab side by side: a toolbar with New (starting designs), Open, Clear, help and full screen, plus a filled Run button.
+  - Single-line palette, ports on both sides, and dotted plug-in wires into the model's input.
+  - DNN's two-row inspector tabs: Anatomy (DNN's own layout), Code (a block's lines), Maths (its equation and this design's numbers), Physiology (run it, replay the signal across the board, tokens per call), and Python (the whole file).
+  - Ready-made designs no longer overlap.
+
 - **2.4.0:**
   - Agent lab in the Builder: the canvas look, the anatomy inspector, new blocks, the shelf of 28 ready-made agents with drag-and-drop, Agent blocks you can unpack, undo/redo.
   - Parallel branches, revision loops, durable approvals, checkpoints and forks.

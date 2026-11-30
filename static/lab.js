@@ -7,6 +7,7 @@ const { R, A, S, api, E, $, toast, dialog, money, tok, when, empty } = window.K;
 const SA = () => window.K.studioAPI;
 const L = { tab: 'anatomy', shelf: null, hist: [], fut: [], saved: '', run: null, runs: null, codeTarget: 'python', study: null, dataset: 'default',
             firing: null, poll: null, inspW: null };
+const TABS = [['anatomy', 'Anatomy'], ['code', 'Code'], ['maths', 'Maths'], ['physio', 'Physiology'], ['python', 'Python'], ['safety', 'Safety'], ['timeline', 'Timeline'], ['study', 'Study'], ['monitor', 'Monitor']];
 const SYSC = { senses: '#4F6170', brain: '#4656C9', memory: '#16857E', hands: '#B67A0A', nerve: '#8C3D92', immune: '#BC3B28' };
 const st = () => SA().ST;
 const G = () => st().graph;
@@ -14,11 +15,13 @@ const B = t => st().catalog.blocks[t] || { label: t, system: 'brain', short: '' 
 const attaches = n => { const a = B(n.type).attach; if (a === 'either') { const outs = G().edges.filter(e => e.from === n.id).map(e => G().nodes.find(x => x.id === e.to)); return outs.length > 0 && outs.every(o => o && o.type === 'llm'); } return !!a; };
 const ICON = { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',
   agent: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>', play: '<path d="M7 4.5v15l12-7.5z"/>',
-  shield: '<path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/>', down: '<path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/>', chev: '<path d="m6 9 6 6 6-6"/>' };
+  shield: '<path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/>', down: '<path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/>', chev: '<path d="m6 9 6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v6h8V3M7 21v-7h10v7"/>' };
 const svg = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 const snap = () => JSON.stringify(G());
 function push() { L.hist.push(snap()); if (L.hist.length > 80) L.hist.shift(); L.fut = []; dirty(); }
-function dirty() { const el = $('#alStatus'); if (!el) return; const d = snap() !== L.saved; el.className = 'al-status ' + (d ? 'dirty' : 'saved'); el.textContent = d ? 'Unsaved changes' : `Saved · v${st().build.version}`;
+function dirty() { const el = $('#alStatus'); if (!el) return; const d = snap() !== L.saved; el.className = 'al-status ' + (d ? 'dirty' : 'saved'); el.textContent = `${d ? 'Unsaved' : (st().build.status === 'published' ? 'Published' : 'Draft') + ' · v' + st().build.version} · ${G().nodes.length} block${G().nodes.length === 1 ? '' : 's'}`;
   const u = $('#alUndo'), r = $('#alRedo'); if (u) u.disabled = !L.hist.length; if (r) r.disabled = !L.fut.length; }
 function restore(json) { st().graph = JSON.parse(json); st().sel = null; st().selEdge = null; draw(); pane(); dirty(); }
 
@@ -33,24 +36,35 @@ window.K.labCanvas = async function labCanvas() {
   L.hist = []; L.fut = []; L.saved = snap(); L.run = null; L.runs = null; L.study = null;
   const cat = st().catalog;
   $('#stuTab').innerHTML = `<div class="al">
-   <div class="al-bar"><div class="al-ident"><span class="al-mark">${svg('agent', 18)}</span><div class="al-titles"><b>${E(b.name)}</b><span id="alStatus" class="al-status saved">Saved · v${b.version}</span></div></div>
-     ${edit ? `<span class="al-sep"></span><button class="al-ib" id="alUndo" title="Undo (⌘Z)" aria-label="Undo" disabled>${svg('undo')}</button><button class="al-ib" id="alRedo" title="Redo (⇧⌘Z)" aria-label="Redo" disabled>${svg('redo')}</button>` : ''}
+   <div class="al-bar"><div class="al-ident"><span class="al-mark">${svg('agent', 18)}</span><div class="al-titles"><b>${E(b.name)}</b><span id="alStatus" class="al-status saved"></span></div></div>
+     ${edit ? `<span class="al-sep"></span><button class="al-ib" id="alUndo" title="Undo (⌘Z)" aria-label="Undo" disabled>${svg('undo')}</button><button class="al-ib" id="alRedo" title="Redo (⇧⌘Z)" aria-label="Redo" disabled>${svg('redo')}</button><span class="al-sep"></span>
+       <div class="al-menuwrap"><button class="al-tb" data-act="labMenu" data-m="new">${svg('plus', 14)} New ${svg('chev', 12)}</button><div class="al-menu" id="alMenuNew" hidden></div></div>
+       <div class="al-menuwrap"><button class="al-tb" data-act="labMenu" data-m="open">${svg('folder', 14)} Open ${svg('chev', 12)}</button><div class="al-menu" id="alMenuOpen" hidden></div></div>
+       <button class="al-tb quiet" data-act="labClear">${svg('trash', 14)} Clear</button>` : ''}
      <span class="spacer"></span><span id="cvErr" class="small"></span>
-     <button class="al-tb" data-act="labTab" data-t="safety" id="alSafeBtn">${svg('shield')} Safety <span class="al-badge" id="alSafeN" hidden></span></button>
-     <button class="al-tb" data-act="labTab" data-t="code">${svg('down')} Code</button>
-     ${edit ? '<button class="al-tb" id="alSave" data-act="labSave">Save</button>' : ''}
-     <button class="al-tb primary" data-act="labRun">${svg('play', 14)} Run</button></div>
+     <button class="al-ib" data-act="labHelp" title="How the agent lab works" aria-label="Help">${svg('help')}</button>
+     <button class="al-ib" data-act="labFull" title="Full screen" aria-label="Full screen">${svg('full')}</button>
+     ${edit ? '<button class="al-tb" id="alSave" data-act="labSave">' + svg('save', 14) + ' Save</button>' : ''}
+     <button class="al-tb primary" data-act="labRun">${svg('play', 13)} Run</button></div>
+   <div class="al-help" id="alHelp" hidden><div class="row"><b>How the agent lab works</b><span class="spacer"></span><button class="al-ib" data-act="labHelp" aria-label="Close help">✕</button></div>
+     <div class="al-helpcols"><ol class="al-steps"><li><b>Build.</b> Drag blocks from the palette, or start from <b>New</b>. Drag from a block's right dot to another block's left dot to wire them.</li>
+       <li><b>Read.</b> Select a block: Anatomy says what it is made of, how it behaves and how it fails; Maths gives its equation with this design's numbers.</li>
+       <li><b>Check.</b> Safety reads the wiring before anything runs. Code and Python show the file this design becomes.</li>
+       <li><b>Run.</b> Physiology runs it and replays the signal across the board; Timeline keeps a checkpoint per block, to edit and fork.</li>
+       <li><b>Improve.</b> Study grades datasets and compares designs; Monitor charts every run.</li></ol>
+       <div><p class="al-muted">Designs are saved as versions of this agent in Kestrel; runs, datasets and studies live beside it. Every model call goes through your company's gateway: metered, budgeted, and screened.</p>
+       <p class="al-muted small">⌘Z undo · ⇧⌘Z redo · ⌘S save · Delete removes the selection.</p></div></div></div>
    <div class="al-body">
      ${edit ? `<aside class="al-pal" id="alPal"><input class="al-find" id="alFind" placeholder="Find a block or agent" aria-label="Find a block or agent">
        ${Object.entries(cat.systems).map(([k, s]) => `<div class="al-sys" data-sys="${k}"><i style="background:${SYSC[k]}"></i>${E(s.label)}</div>
-         ${Object.entries(cat.blocks).filter(([, d]) => d.system === k).map(([t, d]) => `<button class="al-palitem" style="--c:${SYSC[k]}" data-drag="block" data-type="${t}" title="${E(d.short)}"><b>${E(d.label)}</b><small>${E(d.short)}</small></button>`).join('')}`).join('')}
+         ${Object.entries(cat.blocks).filter(([, d]) => d.system === k).map(([t, d]) => `<button class="al-palitem" style="--c:${SYSC[k]}" data-drag="block" data-type="${t}" title="${E(d.short)}">${E(d.label)}</button>`).join('')}`).join('')}
        <div class="al-sys shelfh"><i style="background:var(--accent)"></i>Ready-made agents</div>
-       ${[...new Set(L.shelf.map(a => a.group))].map(g => `<div class="al-grp">${E(g)}</div>${L.shelf.filter(a => a.group === g).map(a => `<button class="al-palitem agent" style="--c:var(--accent)" data-drag="shelf" data-key="${a.key}" title="${E(a.description)}"><b>${E(a.name)}</b><small>${E(a.description)}</small></button>`).join('')}`).join('')}
-       ${(st().builds || []).filter(x => x.kind !== 'app' && x.id !== b.id).length ? `<div class="al-sys"><i style="background:var(--c1)"></i>Your company's agents</div>${(st().builds || []).filter(x => x.kind !== 'app' && x.id !== b.id).slice(0, 40).map(x => `<button class="al-palitem agent" style="--c:var(--c1)" data-drag="saved" data-id="${x.id}" title="${E(x.description || '')}"><b>${E(x.name)}</b><small>${E((x.description || x.kind).slice(0, 80))}</small></button>`).join('')}` : ''}
+       ${[...new Set(L.shelf.map(a => a.group))].map(g => `<div class="al-grp">${E(g)}</div>${L.shelf.filter(a => a.group === g).map(a => `<button class="al-palitem agent" style="--c:var(--accent)" data-drag="shelf" data-key="${a.key}" title="${E(a.description)}">${E(a.name)}</button>`).join('')}`).join('')}
+       ${(st().builds || []).filter(x => x.kind !== 'app' && x.id !== b.id).length ? `<div class="al-sys"><i style="background:var(--c1)"></i>Your company's agents</div>${(st().builds || []).filter(x => x.kind !== 'app' && x.id !== b.id).slice(0, 40).map(x => `<button class="al-palitem agent" style="--c:var(--c1)" data-drag="saved" data-id="${x.id}" title="${E(x.description || '')}">${E(x.name)}</button>`).join('')}` : ''}
        <p class="al-hint">Drag onto the board, or click to add. Agents can drop in as one block or unpacked into their blocks.</p></aside>` : ''}
      <div class="al-stage" id="cv"><div class="al-canvas" id="alCanvas"><svg class="al-wires" id="cvEdges"></svg></div></div>
      <div class="al-split" id="alSplit" tabindex="0" role="separator" aria-label="Resize panel"></div>
-     <aside class="al-insp" id="alInsp"${L.inspW ? ` style="--al-insp-w:${L.inspW}px"` : ''}><div class="al-tabs" id="alTabs">${[['anatomy', 'Anatomy'], ['code', 'Code'], ['safety', 'Safety'], ['timeline', 'Timeline'], ['study', 'Study'], ['monitor', 'Monitor']].map(([k, l]) => `<button data-t="${k}" class="${k === L.tab ? 'on' : ''}">${l}</button>`).join('')}</div><div class="al-pane" id="alPane"></div></aside>
+     <aside class="al-insp" id="alInsp"${L.inspW ? ` style="--al-insp-w:${L.inspW}px"` : ''}><div class="al-tabs" id="alTabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === L.tab ? 'on' : ''}">${l}</button>`).join('')}</div><div class="al-pane" id="alPane"></div></aside>
    </div></div>`;
   $('#alTabs').querySelectorAll('button').forEach(x => x.onclick = () => { L.tab = x.dataset.t; $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); pane(); });
   if (edit) {
@@ -59,7 +73,7 @@ window.K.labCanvas = async function labCanvas() {
     $('#alFind').oninput = e => { const q = e.target.value.toLowerCase(); $('#alPal').querySelectorAll('.al-palitem').forEach(p => { p.hidden = q && !p.textContent.toLowerCase().includes(q); }); };
   }
   wireSplit();
-  draw(); pane(); SA().showErrors(b.errors); safetyBadge();
+  draw(); pane(); SA().showErrors(b.errors); safetyBadge(); dirty();
 };
 
 function undo() { if (!L.hist.length) return; L.fut.push(snap()); restore(L.hist.pop()); }
@@ -170,13 +184,13 @@ function draw() {
     const d = B(n.type), el = document.createElement('div'), att = attaches(n), alone = d.standalone;
     el.className = 'al-node' + (st().sel === n.id ? ' sel' : '') + (att ? ' att' : '') + (alone ? ' alone' : '') + (n.type === 'agent' ? ' agent' : '') + (L.firing === n.id ? ' firing' : '');
     el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.style.setProperty('--c', SYSC[d.system] || '#888'); el.dataset.id = n.id;
-    el.innerHTML = `${n.type !== 'input' && !att && !alone && d.attach !== true ? '<i class="port in"></i>' : ''}<div class="hd"><i></i><b>${E(n.label || d.label)}</b>${n.type === 'agent' ? '<span class="al-tag">agent</span>' : ''}</div><div class="bd">${summary(n)}</div>${n.type !== 'output' && !alone ? '<i class="port out" title="Drag to connect"></i>' : ''}`;
+    el.innerHTML = `${n.type !== 'input' && !alone ? '<i class="port in"></i>' : ''}<div class="hd"><i></i><b>${E(n.label || d.label)}</b>${n.type === 'agent' ? '<span class="al-tag">agent</span>' : ''}</div><div class="bd">${summary(n)}</div>${n.type !== 'output' && !alone ? '<i class="port out" title="Drag to connect"></i>' : ''}`;
     cv.appendChild(el);
     mx = Math.max(mx, n.x + 320); my = Math.max(my, n.y + 220);
     el.addEventListener('pointerdown', e => {
       if (e.target.classList.contains('port')) return;
       st().sel = n.id; st().selEdge = null; cv.querySelectorAll('.al-node').forEach(x => x.classList.toggle('sel', x === el)); drawEdges();
-      if (L.tab !== 'anatomy' && L.tab !== 'code') L.tab = 'anatomy';
+      if (!['anatomy', 'code', 'maths'].includes(L.tab)) L.tab = 'anatomy';
       $('#alTabs') && $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y.dataset.t === L.tab)); pane();
       if (!edit) return;
       const sx = e.clientX, sy = e.clientY, ox = n.x, oy = n.y; let moved = false; el.setPointerCapture(e.pointerId);
@@ -201,8 +215,7 @@ function drawEdges(temp) {
   w.innerHTML = G().edges.map((e, i) => { const a = by[e.from], b = by[e.to]; if (!a || !b) return '';
     const att = attaches(a), p1 = portXY(a, 'out');
     let d, p2;
-    if (att) { const el = document.querySelector(`.al-node[data-id="${b.id}"]`); p2 = [b.x + 40 + (i % 5) * 22, b.y + (el ? el.offsetHeight : 64) + 1]; d = `M${p1[0]},${p1[1]} C${p1[0] + 40},${p1[1]} ${p2[0]},${p2[1] + 70} ${p2[0]},${p2[1]}`; }
-    else { p2 = portXY(b, 'in'); d = curve(p1, p2); }
+    p2 = portXY(b, 'in'); d = curve(p1, p2);
     const key = `${e.from}>${e.to}>${e.label || ''}`, on = lit && lit.has(key);
     const mid = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
     return `<path class="al-wire${att ? ' cfg' : ''}${st().selEdge === i ? ' sel' : ''}${on ? ' lit' : ''}" d="${d}"/><path class="al-hit" data-i="${i}" d="${d}"/>${e.label ? `<text x="${mid[0]}" y="${mid[1] - 7}" class="al-elabel">${E(e.label)}</text>` : ''}`; }).join('') +
@@ -219,7 +232,7 @@ function wire(e, from) {
     if (!el || el.dataset.id === from.id) return;
     const to = G().nodes.find(n => n.id === el.dataset.id), fa = B(from.type).attach, ta = B(to.type);
     if (fa === true && to.type !== 'llm') return toast(`${B(from.type).label} plugs into a Model block`, true);
-    if (ta.attach === true || ta.standalone || to.type === 'input') return toast('That block has no input', true);
+    if (ta.attach === true || ta.standalone || to.type === 'input') return toast(to.type === 'input' ? 'Nothing flows into Input' : `${ta.label} plugs into a Model; drag from its right dot to a Model`, true);
     if (G().edges.some(x => x.from === from.id && x.to === to.id)) return;
     const edge = { from: from.id, to: to.id };
     if (from.type === 'router') { const routes = (from.config || {}).routes || [];
@@ -233,8 +246,8 @@ function delEdge() { push(); G().edges.splice(st().selEdge, 1); st().selEdge = n
 A.labDelNode = delNode; A.labDelEdge = delEdge;
 
 // ------------------------------------------------------------------ the inspector
-function pane() { const p = $('#alPane'); if (!p) return; clearInterval(L.poll); ({ anatomy: anatomy, code: code, safety: safetyPane, timeline: timeline, study: study, monitor: monitor })[L.tab](p); }
-A.labTab = el => { L.tab = el.dataset.t; $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y.dataset.t === L.tab)); pane(); };
+function pane() { const p = $('#alPane'); if (!p) return; clearInterval(L.poll); ({ anatomy, code: blockCode, maths, physio, python: code, safety: safetyPane, timeline, study, monitor })[L.tab](p); }
+A.labTab = el => { if (el.preventDefault) {} L.tab = el.dataset.t; $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y.dataset.t === L.tab)); pane(); };
 const f = (label, html) => `<label class="f">${E(label)}${html}</label>`;
 function anatomy(p) {
   const edit = st().build.can_edit, dis = edit ? '' : 'disabled', cat = st().catalog;
@@ -242,11 +255,12 @@ function anatomy(p) {
     p.innerHTML = `<h3>Connection</h3><p class="al-muted">${E(e.from)} → ${E(e.to)}${e.label ? ' · route ' + E(e.label) : ''}</p><p>${a && attaches(a) ? 'A dotted wire plugs memory or hands into a model: it is part of that model, not a step in the flow.' : 'A solid wire is the flow: what one block produces, the next receives.'}</p>${edit ? '<button class="btn" data-act="labDelEdge">Remove connection</button>' : ''}`; return; }
   const n = G().nodes.find(x => x.id === st().sel);
   if (!n) {
-    const counts = {}; G().nodes.forEach(x => { const s = B(x.type).system; counts[s] = (counts[s] || 0) + 1; });
-    p.innerHTML = `<h3>${E(st().build.name)}</h3><p class="al-muted">${E(st().build.description || 'An agent is a model in a loop with tools, wrapped in checks.')}</p>
-      <h4>Its anatomy</h4><ul class="al-legend">${Object.entries(cat.systems).map(([k, s]) => `<li><i style="background:${SYSC[k]}"></i><b>${E(s.label)} <span class="al-t">${counts[k] || 0}</span></b><span class="al-muted">${E(s.blurb)}</span></li>`).join('')}</ul>
-      <h4>How to build</h4><ol class="al-steps"><li>Drag blocks from the left; drag from a block's right dot to the next block's left dot.</li><li>Memory and Hands plug into a Model (dotted wires). Everything else is the flow.</li><li>Select a block to read what it is made of, how it behaves and how it fails, and to set it up.</li><li>Check <b>Safety</b>, press <b>Run</b>, then read the <b>Timeline</b>.</li></ol>
-      <p class="al-muted small">⌘Z undo · ⇧⌘Z redo · ⌘S save · Delete removes the selection.</p>`; return; }
+    const errs = st().build.errors || [], warn = (L.safety ? L.safety.findings.filter(x => x.level === 'block' || x.level === 'warn') : []);
+    p.innerHTML = `<h3>What an agent is</h3><p>A language model running in a loop, with tools it can ask to use. The model only ever predicts text. The program around it turns some of that text into actions and feeds the results back.</p>
+      <div class="al-cycle"><div><b>Perceive</b>read context</div><div><b>Think</b>model call</div><div><b>Act</b>run a tool</div><div><b>Observe</b>append result</div></div>
+      <p class="al-muted">The cycle repeats until the model answers in plain text or the step budget runs out.</p>
+      <h4>Body systems</h4><ul class="al-legend">${Object.entries(cat.systems).map(([k, s]) => `<li><i style="background:${SYSC[k]}"></i><span><b>${E(s.label)}.</b> ${E(s.blurb)}</span></li>`).join('')}</ul>
+      <h4>This design</h4>${errs.length || warn.length ? `<ul class="al-probs">${errs.map(x => `<li class="bad">${E(x)}</li>`).join('')}${warn.map(x => `<li class="${x.level === 'block' ? 'bad' : 'warn'}">${E(x.title)}</li>`).join('')}</ul>` : '<p class="al-muted">Nothing to fix. Open Physiology and run it.</p>'}`; return; }
   const c = n.config = n.config || {}, d = B(n.type), m = SA().modelOptions;
   let s = f('Label', `<input data-k="label" value="${E(n.label || '')}" placeholder="${E(d.label)}" ${dis}>`);
   const num = (k, l, v, mn = 0, mx = 100000, step = 1) => f(l, `<input type="number" data-c="${k}" data-num min="${mn}" max="${mx}" step="${step}" value="${E(c[k] ?? v)}" ${dis}>`);
@@ -270,8 +284,11 @@ function anatomy(p) {
   if (n.type === 'critic') s += f('Criteria', `<textarea data-c="criteria" rows="4" ${dis}>${E(c.criteria || '')}</textarea>`) + num('max_revisions', 'Times it may send the draft back', 2, 0, 5) + f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`);
   if (n.type === 'approval') s += f('Note for the approver', `<textarea data-c="note" rows="3" ${dis}>${E(c.note || '')}</textarea>`);
   if (n.type === 'output') s += f('Also post to', `<select data-c="post_to" ${dis}><option value="">Nowhere</option>${['slack', 'teams', 'both'].map(x => `<option value="${x}" ${c.post_to === x ? 'selected' : ''}>${x === 'both' ? 'Slack and Teams' : x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>`) + f('Answer must match this JSON schema (optional)', `<textarea data-c="schema" rows="4" class="mono" ${dis} placeholder='{"type":"object","required":["total"]}'>${E(c.schema || '')}</textarea>`) + num('retries', 'Tries to fix a mismatched answer', 1, 0, 3);
-  p.innerHTML = `<div class="al-sysline" style="color:${SYSC[d.system]}">${E(cat.systems[d.system].label)} · ${E(d.label)}</div><h3>${E(n.label || d.label)}</h3><p class="al-muted">${E(d.short)}</p>
-    <h4>What it is</h4><p>${E(d.anatomy)}</p><h4>Inside</h4><p>${E(d.inside)}</p><h4>How it behaves</h4><p>${E(d.physiology)}</p><h4>How it fails</h4><p class="al-fail">${E(d.failure)}</p>
+  const by = Object.fromEntries(G().nodes.map(x => [x.id, x])), nm = id => E(by[id] ? by[id].label || B(by[id].type).label : id);
+  const from = G().edges.filter(e => e.to === n.id).map(e => nm(e.from)), to = G().edges.filter(e => e.from === n.id).map(e => nm(e.to) + (e.label ? ` (${E(e.label)})` : ''));
+  p.innerHTML = `<h3>${E(n.label || d.label)}</h3><div class="al-sysline" style="color:${SYSC[d.system]}">${E(cat.systems[d.system].label)}</div>
+    <p>${E(d.anatomy)}</p><h4>What it is made of</h4><p>${E(d.inside)}</p><h4>How it behaves at runtime</h4><p>${E(d.physiology)}</p><h4>How it fails</h4><p>${E(d.failure)}</p>
+    <h4>Wiring</h4><p class="al-muted">Receives from: ${from.join(', ') || 'nothing yet'}<br>Sends to: ${to.join(', ') || 'nothing yet'}</p>
     <h4>Settings</h4><div class="al-form">${s}</div>${edit ? '<p><button class="btn" data-act="labDelNode">Delete block</button></p>' : ''}`;
   p.querySelectorAll('[data-c],[data-k],[data-list]').forEach(inp => inp.addEventListener('change', () => {
     push();
@@ -285,17 +302,25 @@ function anatomy(p) {
   }));
 }
 
-// ------------------------------------------------------------------ Code
+// ------------------------------------------------------------------ Code (this block's lines) and Python (the whole file)
+async function blockCode(p) {
+  const n = G().nodes.find(x => x.id === st().sel);
+  if (!n) { p.innerHTML = '<h3>Code</h3><p class="al-muted">Select a block to see the exact lines of the generated file it contributes. The Python tab has the whole file.</p>'; return; }
+  const r = await api('/api/lab/code', { method: 'POST', body: { graph: G(), target: 'python', name: st().build.name } });
+  if (L.tab !== 'code') return;
+  const lines = r.blocks[n.id];
+  p.innerHTML = `<h3>${E(n.label || B(n.type).label)}</h3><p class="al-muted">${lines ? 'The lines this block contributes to the Python file.' : B(n.type).attach ? 'This block has no function of its own: it becomes part of the Model it plugs into (its tool function and schema, or text in the instructions). See it in the Python tab.' : 'No code for this block.'}</p>${lines ? `<pre class="al-code">${E(lines)}</pre>` : ''}`;
+}
 async function code(p) {
   p.innerHTML = '<p class="al-muted">Writing the file…</p>';
   const r = await api('/api/lab/code', { method: 'POST', body: { graph: G(), target: L.codeTarget, name: st().build.name } });
-  if (L.tab !== 'code') return;
+  if (L.tab !== 'python') return;
   const n = G().nodes.find(x => x.id === st().sel);
   p.innerHTML = `<div class="row"><div class="seg">${[['python', 'Python'], ['langgraph', 'LangGraph']].map(([k, l]) => `<button class="${k === L.codeTarget ? 'on' : ''}" data-ct="${k}">${l}</button>`).join('')}</div><span class="spacer"></span>
       <button class="btn" data-act="labCopy">Copy</button><button class="btn" data-act="labDownload">Download ${E(r.filename)}</button></div>
     <p class="al-muted small">Calls models through your Kestrel gateway with a personal key, so usage stays metered and governed. ${L.codeTarget === 'langgraph' ? 'Human approvals become resumable interrupts (pip install langgraph).' : 'Standard library only.'}</p>
     ${r.problems.length ? `<p class="err small">${r.problems.map(E).join(' · ')}</p>` : ''}
-    ${n && r.blocks[n.id] ? `<h4>${E(n.label || B(n.type).label)}: its lines</h4><pre class="al-code">${E(r.blocks[n.id])}</pre><h4>The whole file</h4>` : ''}<pre class="al-code" id="alCode">${E(r.code)}</pre>`;
+    <pre class="al-code" id="alCode">${E(r.code)}</pre>`;
   p.querySelectorAll('[data-ct]').forEach(x => x.onclick = () => { L.codeTarget = x.dataset.ct; code(p); });
   L.code = r;
 }
@@ -304,8 +329,8 @@ A.labDownload = async () => { if (snap() !== L.saved) { try { await A.labSave();
 
 // ------------------------------------------------------------------ Safety
 async function safetyBadge() {
-  clearTimeout(L.sb); L.sb = setTimeout(async () => { try { const r = await api('/api/lab/safety', { method: 'POST', body: { graph: G() } }); const b = $('#alSafeN'); if (!b) return;
-    const n = r.findings.filter(x => x.level === 'block' || x.level === 'warn').length; b.hidden = !n; b.textContent = n; b.className = 'al-badge' + (r.blocking ? ' bad' : ''); L.safety = r;
+  clearTimeout(L.sb); L.sb = setTimeout(async () => { try { const r = await api('/api/lab/safety', { method: 'POST', body: { graph: G() } }); const tb = document.querySelector('#alTabs [data-t="safety"]'); if (!tb) return;
+    const n = r.findings.filter(x => x.level === 'block' || x.level === 'warn').length; tb.innerHTML = 'Safety' + (n ? ` <span class="al-badge${r.blocking ? ' bad' : ''}">${n}</span>` : ''); L.safety = r;
     document.querySelectorAll('.al-node').forEach(el => el.classList.toggle('warn', r.findings.some(x => (x.level === 'block' || x.level === 'warn') && x.nodes.includes(el.dataset.id)))); } catch (_) { /* best effort */ } }, 250);
 }
 async function safetyPane(p) {
@@ -316,17 +341,83 @@ async function safetyPane(p) {
   p.querySelectorAll('[data-show]').forEach(a => a.onclick = e => { e.preventDefault(); const ids = r.findings[+a.dataset.show].nodes; document.querySelectorAll('.al-node').forEach(el => el.classList.toggle('flash', ids.includes(el.dataset.id))); setTimeout(() => document.querySelectorAll('.al-node.flash').forEach(el => el.classList.remove('flash')), 1800); });
 }
 
+// ------------------------------------------------------------------ Maths
+async function maths(p) {
+  const r = await api('/api/lab/maths', { method: 'POST', body: { graph: G(), node: st().sel || null } });
+  if (L.tab !== 'maths') return;
+  if (r.missing) { p.innerHTML = `<p class="al-muted">${E(r.missing)}</p>`; return; }
+  p.innerHTML = `<h3>${E(r.label)}</h3><p class="al-muted">${E(r.title)}</p><div class="al-eq">${E(r.equation)}${r.shape ? `<div class="al-shape">${E(r.shape)}</div>` : ''}</div>
+    ${r.symbols.length ? `<h5>Read the notation</h5><table class="al-mt">${r.symbols.map(([a, b]) => `<tr><td class="al-sym">${E(a)}</td><td>${E(b)}</td></tr>`).join('')}</table>` : ''}
+    ${r.arithmetic.length ? `<h5>Worked through, here</h5><table class="al-mt">${r.arithmetic.map(([a, b]) => `<tr><td>${E(a)}</td><td class="mono">${E(b)}</td></tr>`).join('')}</table>` : ''}
+    ${r.freedom.length ? `<h5>Why this matters</h5>${r.freedom.map(x => `<p>${E(x)}</p>`).join('')}` : ''}`;
+}
+
+// ------------------------------------------------------------------ Physiology: run it, replay the signal, token growth
+async function physio(p) {
+  const r = L.run;
+  p.innerHTML = `<h3>Run it</h3><p class="al-muted">The engine runs this design through your company's gateway and records what each organ reported. The signal is then replayed across the board.</p>
+    <label class="f">Task<textarea id="alTask" rows="4">${E(st().lastInput || '')}</textarea></label>
+    <p class="al-muted small">${snap() !== L.saved ? 'Your changes are saved first. ' : ''}Metered to you, under your company's policy.</p>
+    <button class="btn primary" data-act="labGo">Run the agent</button><div id="alPhys"></div>`;
+  if (r) drawPhys();
+}
+function drawPhys() {
+  const el = $('#alPhys'), r = L.run; if (!el || !r) return;
+  const calls = (r.steps || []).filter(s => s.tokens), max = Math.max(1, ...calls.map(s => s.tokens));
+  el.innerHTML = `<h4>Run #${r.id} <span class="chip ${r.status === 'ok' ? 'ok' : r.status === 'running' ? 'info' : 'warn'}">${E(r.status)}</span></h4>
+    <p class="small">${tok(r.tokens)} tokens · ${money(r.cost)} · ${(r.steps || []).length} steps</p>
+    ${r.output ? `<div class="al-answer">${SA().md(r.output)}</div>` : ''}${r.error ? `<p class="err">${E(r.error)}</p>` : ''}
+    ${calls.length ? `<h5>Tokens per model call</h5><p class="al-muted small">Each call re-reads everything before it, so the bars grow as the work goes on.${L.safety ? ` This design can make at most ${L.safety.most_calls} calls.` : ''}</p>
+    <div class="al-bars">${calls.map((c, i) => `<div title="${E(c.label)}: ${c.tokens} tokens"><span style="height:${Math.round(100 * c.tokens / max)}%;background:${SYSC[B(c.type).system]}"></span><i>${i + 1}</i></div>`).join('')}</div>` : ''}
+    <h5>What each organ reported</h5><ol class="al-trace">${(r.steps || []).slice(-40).map(x => `<li><i style="background:${SYSC[B(x.type).system] || '#999'}"></i><b>${E(x.label)}</b>${x.tool ? ` <span class="al-t">${E(x.tool)}</span>` : ''}${x.ms != null ? ` <span class="al-t">${x.ms} ms</span>` : ''}<div class="small al-muted">${E(String(x.output || x.note || '').slice(0, 160))}</div></li>`).join('')}</ol>
+    ${r.waiting ? '<p><a href="#" data-act="labTab" data-t="timeline">A Human approval is waiting: answer it on the Timeline →</a></p>' : ''}`;
+}
+async function go(text) {
+  st().lastInput = text;
+  if (st().build.can_edit && snap() !== L.saved) { try { await A.labSave(); } catch (_) { return; } }
+  const r = await api(`/api/builds/${st().build.id}/run`, { method: 'POST', body: { input: text } });
+  L.runs = null; clearInterval(L.poll);
+  const tick = async () => {
+    L.run = await api('/api/runs/' + r.id);
+    const cps = L.run.checkpoints || [], last = cps[cps.length - 1];
+    L.firing = L.run.status === 'running' ? (last ? next(last) || last.node : (G().nodes.find(n => n.type === 'input') || {}).id) : null;
+    draw(); drawPhys();
+    if (L.run.status !== 'running') { clearInterval(L.poll); replay(cps); }
+  };
+  L.poll = setInterval(tick, 500); tick();
+}
+function replay(cps) {
+  let i = 0; clearInterval(L.replay);
+  L.replay = setInterval(() => { if (i >= cps.length || !$('#alCanvas')) { clearInterval(L.replay); L.firing = null; draw(); return; } L.firing = cps[i++].node; draw(); }, 260);
+}
+A.labGo = () => { const t = ($('#alTask') || {}).value || ''; if (!t.trim()) return toast('Write a task first', true); go(t); };
+
+// ------------------------------------------------------------------ New, Open, Clear, Help, Full screen
+A.labMenu = async el => {
+  const m = el.dataset.m, box = $(m === 'new' ? '#alMenuNew' : '#alMenuOpen'), other = $(m === 'new' ? '#alMenuOpen' : '#alMenuNew');
+  other.hidden = true;
+  if (!box.hidden) { box.hidden = true; return; }
+  if (m === 'new') box.innerHTML = `<button data-new="blank"><b>Blank canvas</b><span>Input and Output, ready to fill.</span></button><div class="al-menuhead">Starting designs</div>
+    ${L.shelf.map(a => `<button data-new="${a.key}"><b>${E(a.name)}</b><span>${E(a.description)}</span></button>`).join('')}<div class="al-menufoot">Replaces the board. Undo brings it back.</div>`;
+  else { const bs = (st().builds || []).filter(x => x.kind !== 'app');
+    box.innerHTML = `<div class="al-menuhead">Your company's agents</div>${bs.map(x => `<button data-open="${x.id}"><b>${E(x.name)}</b><span>${E(x.status)} · v${x.version || 1}${x.id === st().build.id ? ' · open now' : ''}</span></button>`).join('') || '<div class="al-menuempty">No saved agents yet.</div>'}`; }
+  box.hidden = false;
+  box.querySelectorAll('[data-new]').forEach(x => x.onclick = () => { box.hidden = true; push();
+    st().graph = x.dataset.new === 'blank' ? { nodes: [{ id: 'in', type: 'input', x: 60, y: 200, config: {} }, { id: 'out', type: 'output', x: 700, y: 200, config: JSON.parse(JSON.stringify(B('output').config)) }], edges: [] } : JSON.parse(JSON.stringify(L.shelf.find(a => a.key === x.dataset.new).graph));
+    st().sel = null; draw(); pane(); dirty(); safetyBadge(); });
+  box.querySelectorAll('[data-open]').forEach(x => x.onclick = () => { box.hidden = true; if (+x.dataset.open === st().build.id) return; if (snap() !== L.saved && !confirmLeave()) return; S.build = +x.dataset.open; R.studio(); });
+  setTimeout(() => addEventListener('pointerdown', function off(e) { if (!box.contains(e.target) && e.target !== el) { box.hidden = true; removeEventListener('pointerdown', off); } }), 0);
+};
+function confirmLeave() { toast('Save or undo your changes first', true); return false; }
+A.labClear = () => { if (!G().nodes.length) return; push(); G().nodes = []; G().edges = []; st().sel = null; draw(); pane(); toast('Cleared. Undo brings it back.'); };
+A.labHelp = () => { const h = $('#alHelp'); if (h) h.hidden = !h.hidden; };
+A.labFull = () => { const a = document.querySelector('.al'); if (!a) return; a.classList.toggle('full'); document.body.classList.toggle('al-fullscreen', a.classList.contains('full')); draw(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.al.full') && !document.querySelector('dialog[open]')) A.labFull(); });
+
 // ------------------------------------------------------------------ Save and Run
 A.labSave = async () => { try { await SA().saveGraph(); L.saved = snap(); dirty(); safetyBadge(); } catch (e) { toast(e.message, true); throw e; } };
-A.labRun = async () => {
-  const v = await dialog('Run', `<label class="f">What the agent receives<textarea name="input" rows="4" required>${E(st().lastInput || '')}</textarea></label><p class="small al-muted">${snap() !== L.saved ? 'Your changes are saved first. ' : ''}Metered to you, under your company's policy.</p>`, 'Run');
-  if (!v || !v.input.trim()) return;
-  st().lastInput = v.input;
-  if (st().build.can_edit && snap() !== L.saved) { try { await A.labSave(); } catch (_) { return; } }
-  const r = await api(`/api/builds/${st().build.id}/run`, { method: 'POST', body: { input: v.input } });
-  L.tab = 'timeline'; $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y.dataset.t === 'timeline'));
-  L.runs = null; await openRun(r.id);
-};
+A.labRun = () => { L.tab = 'physio'; $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y.dataset.t === 'physio')); pane();
+  const t = $('#alTask'); if (t && t.value.trim()) go(t.value); else if (t) t.focus(); };
 
 // ------------------------------------------------------------------ Timeline: checkpoints, approvals, forks
 async function timeline(p) {
