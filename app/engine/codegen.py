@@ -140,6 +140,11 @@ def _q(s) -> str:
 
 def generate(graph: dict, target: str = "python", name: str = "Agent", desc: str = "", url: str = "https://your-kestrel",
              model: str = "") -> dict:
+    if graph.get("mode") == "graph":
+        from .graphkit import codegen as graph_codegen
+        r = graph_codegen(graph, target, name, url, model)
+        r["problems"] = validate(graph)
+        return r
     errs = validate(graph)
     nodes = {n["id"]: n for n in graph.get("nodes") or []}
     edges = graph.get("edges") or []

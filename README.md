@@ -2,6 +2,22 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Builder: graph mode, LangGraph style (v2.6)
+
+The Builder has a second mode, switched in the toolbar: **Flow** or **Graph · LangGraph**. A graph design is a state machine, the way LangGraph builds agents, with its loops drawn on the board.
+
+- **State.** Every block reads and writes a shared state: `task`, `messages`, `last_text`, `plan`, `answer`, plus fields you add in Anatomy (with nothing selected). A Model can write its answer into a field and read one with `{state.field}` in its instructions.
+- **Wires carry the logic:**
+  - A Model makes one call per visit.
+  - A Router after it either dispatches the model's tool calls to the tool blocks wired from it, or follows its "done" wire when the model answers.
+  - Each tool block has a wire back to the Model. These return wires are drawn up into the model.
+  - A Critic has a "pass" wire and a "revise" wire. A classify Router has labelled routes.
+- **Bounds.** Loops stop at the step budget (25 visits by default, or the Step budget block) and the run's spending limits. Safety checks graph designs too: unapproved writes block publishing, and a Model-free cycle is refused.
+- **Approvals and forks.** A Human approval between the Router and a tool pauses the run. A decline goes back to the model as that tool's result. Every step leaves a checkpoint with the state after it, so the Timeline shows the state at each step and can fork from any step.
+- **Convert.** Pressing Graph on a flow design redraws it: plugged-in tools become blocks with their loops, and critics get pass and revise wires. Undo brings the flow design back.
+- **Ready-made graph designs** on the shelf: ReAct loop, Reflection loop, Act with approval, Plan/act/replan.
+- **Export.** The Python tab writes a LangGraph file that matches the board one to one (StateGraph, conditional edges, interrupts for approvals), calling models through your Kestrel gateway.
+
 ## Builder: agent lab (v2.4)
 
 The Builder canvas is a port of the Deep Network Designer's Agent lab, running on Kestrel's governed engine.
@@ -223,6 +239,11 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.6.0:**
+  - Graph mode in the Builder: LangGraph-style state machines with loops drawn on the board, conditional wires, editable state, per-step state in the Timeline, and forks from any step.
+  - Convert a flow design to graph mode; four ready-made graph designs; one-to-one LangGraph export; safety checks for graphs.
+  - 87 tests.
 
 - **2.5.0:**
   - Evolve and Benchmark tabs, as in DNN's Agent lab.

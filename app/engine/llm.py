@@ -11,6 +11,7 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from dataclasses import dataclass, field
 
 import httpx
@@ -142,7 +143,7 @@ async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Re
                 arg = {props[0]: (re.search(r"https?://\S+", last_user).group(0) if t["name"] == "web_fetch" and
                                   re.search(r"https?://\S+", last_user) else
                                   "print(2+2)" if t["name"] == "run_python" else last_user[:200])} if props else {}
-                return Reply(tool_calls=[{"id": "sim_1", "name": t["name"], "arguments": arg}],
+                return Reply(tool_calls=[{"id": "sim_" + uuid.uuid4().hex[:8], "name": t["name"], "arguments": arg}],
                              input_tokens=P.est_tokens(system + last_user), output_tokens=12)
     if "reply with exactly PASS" in system and "Draft answer:" in last_user:
         draft = last_user.split("Draft answer:", 1)[1].strip()

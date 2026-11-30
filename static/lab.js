@@ -12,7 +12,9 @@ const SYSC = { senses: '#4F6170', brain: '#4656C9', memory: '#16857E', hands: '#
 const st = () => SA().ST;
 const G = () => st().graph;
 const B = t => st().catalog.blocks[t] || { label: t, system: 'brain', short: '' };
-const attaches = n => { const a = B(n.type).attach; if (a === 'either') { const outs = G().edges.filter(e => e.from === n.id).map(e => G().nodes.find(x => x.id === e.to)); return outs.length > 0 && outs.every(o => o && o.type === 'llm'); } return !!a; };
+const CFG = new Set(['prompt', 'context', 'summarizer', 'long_mem', 'loop']), TOOLT = new Set(['web_search', 'web_fetch', 'http', 'python', 'knowledge', 'sub_agent', 'agent', 'mcp']);
+const GM = () => (G() || {}).mode === 'graph';
+const attaches = n => { if (GM()) return CFG.has(n.type); const a = B(n.type).attach; if (a === 'either') { const outs = G().edges.filter(e => e.from === n.id).map(e => G().nodes.find(x => x.id === e.to)); return outs.length > 0 && outs.every(o => o && o.type === 'llm'); } return !!a; };
 const ICON = { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',
   agent: '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>', play: '<path d="M7 4.5v15l12-7.5z"/>',
   shield: '<path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/>', down: '<path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/>', chev: '<path d="m6 9 6 6 6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -21,7 +23,7 @@ const ICON = { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-
 const svg = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 const snap = () => JSON.stringify(G());
 function push() { L.hist.push(snap()); if (L.hist.length > 80) L.hist.shift(); L.fut = []; dirty(); }
-function dirty() { const el = $('#alStatus'); if (!el) return; const d = snap() !== L.saved; el.className = 'al-status ' + (d ? 'dirty' : 'saved'); el.textContent = `${d ? 'Unsaved' : (st().build.status === 'published' ? 'Published' : 'Draft') + ' · v' + st().build.version} · ${G().nodes.length} block${G().nodes.length === 1 ? '' : 's'}`;
+function dirty() { const hn = $('#alHint'); if (hn) hn.textContent = GM() ? 'Graph mode: wire a Model to a Router, the Router to tools, and each tool back to the Model. Loops are fine; the step budget bounds them.' : 'Drag onto the board, or click to add. Agents can drop in as one block or unpacked into their blocks.'; document.querySelectorAll('.al-mode button').forEach(b => b.classList.toggle('on', (b.dataset.m === 'graph') === GM())); const el = $('#alStatus'); if (!el) return; const d = snap() !== L.saved; el.className = 'al-status ' + (d ? 'dirty' : 'saved'); el.textContent = `${d ? 'Unsaved' : (st().build.status === 'published' ? 'Published' : 'Draft') + ' · v' + st().build.version} · ${G().nodes.length} block${G().nodes.length === 1 ? '' : 's'}`;
   const u = $('#alUndo'), r = $('#alRedo'); if (u) u.disabled = !L.hist.length; if (r) r.disabled = !L.fut.length; }
 function restore(json) { st().graph = JSON.parse(json); st().sel = null; st().selEdge = null; draw(); pane(); dirty(); }
 
@@ -37,6 +39,7 @@ window.K.labCanvas = async function labCanvas() {
   const cat = st().catalog;
   $('#stuTab').innerHTML = `<div class="al">
    <div class="al-bar"><div class="al-ident"><span class="al-mark">${svg('agent', 18)}</span><div class="al-titles"><b>${E(b.name)}</b><span id="alStatus" class="al-status saved"></span></div></div>
+     <div class="al-mode" role="group" aria-label="Canvas mode"><button data-act="labMode" data-m="flow" title="Flow: blocks run left to right; tools plug into a model">Flow</button><button data-act="labMode" data-m="graph" title="Graph: a LangGraph state machine with loops drawn on the board">Graph · LangGraph</button></div>
      ${edit ? `<span class="al-sep"></span><button class="al-ib" id="alUndo" title="Undo (⌘Z)" aria-label="Undo" disabled>${svg('undo')}</button><button class="al-ib" id="alRedo" title="Redo (⇧⌘Z)" aria-label="Redo" disabled>${svg('redo')}</button><span class="al-sep"></span>
        <div class="al-menuwrap"><button class="al-tb" data-act="labMenu" data-m="new">${svg('plus', 14)} New ${svg('chev', 12)}</button><div class="al-menu" id="alMenuNew" hidden></div></div>
        <div class="al-menuwrap"><button class="al-tb" data-act="labMenu" data-m="open">${svg('folder', 14)} Open ${svg('chev', 12)}</button><div class="al-menu" id="alMenuOpen" hidden></div></div>
@@ -61,7 +64,7 @@ window.K.labCanvas = async function labCanvas() {
        <div class="al-sys shelfh"><i style="background:var(--accent)"></i>Ready-made agents</div>
        ${[...new Set(L.shelf.map(a => a.group))].map(g => `<div class="al-grp">${E(g)}</div>${L.shelf.filter(a => a.group === g).map(a => `<button class="al-palitem agent" style="--c:var(--accent)" data-drag="shelf" data-key="${a.key}" title="${E(a.description)}">${E(a.name)}</button>`).join('')}`).join('')}
        ${(st().builds || []).filter(x => x.kind !== 'app' && x.id !== b.id).length ? `<div class="al-sys"><i style="background:var(--c1)"></i>Your company's agents</div>${(st().builds || []).filter(x => x.kind !== 'app' && x.id !== b.id).slice(0, 40).map(x => `<button class="al-palitem agent" style="--c:var(--c1)" data-drag="saved" data-id="${x.id}" title="${E(x.description || '')}">${E(x.name)}</button>`).join('')}` : ''}
-       <p class="al-hint">Drag onto the board, or click to add. Agents can drop in as one block or unpacked into their blocks.</p></aside>` : ''}
+       <p class="al-hint" id="alHint">${GM() ? 'Graph mode: wire a Model to a Router, the Router to tools, and each tool back to the Model. Loops are fine; the step budget bounds them.' : 'Drag onto the board, or click to add. Agents can drop in as one block or unpacked into their blocks.'}</p></aside>` : ''}
      <div class="al-stage" id="cv"><div class="al-canvas" id="alCanvas"><svg class="al-wires" id="cvEdges"></svg></div></div>
      <div class="al-split" id="alSplit" tabindex="0" role="separator" aria-label="Resize panel"></div>
      <aside class="al-insp" id="alInsp"${L.inspW ? ` style="--al-insp-w:${L.inspW}px"` : ''}><div class="al-tabs" id="alTabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === L.tab ? 'on' : ''}">${l}</button>`).join('')}</div><div class="al-pane" id="alPane"></div></aside>
@@ -134,6 +137,7 @@ function addNode(type, at) {
   st().sel = id; st().selEdge = null; draw(); pane();
 }
 function unpack(graph, at, name) {
+  if ((graph.mode === 'graph') !== GM()) { toast(graph.mode === 'graph' ? `${name} is a graph design: open it on its own, or drop it in as one block` : `${name} is a flow design: drop it in as one block, or redraw it as a graph first`, true); return false; }
   push();
   const map = {}, inner = graph.nodes.filter(n => !['input', 'output'].includes(n.type) && !(n.type === 'loop' && G().nodes.some(x => x.type === 'loop')));
   const minX = Math.min(...inner.map(n => n.x)), minY = Math.min(...inner.map(n => n.y));
@@ -146,7 +150,7 @@ A.labUnpack = async () => {
   const n = G().nodes.find(x => x.id === st().sel); if (!n) return; const c = n.config || {};
   const graph = c.graph || (c.build_id ? (await api('/api/builds/' + c.build_id)).graph : null); if (!graph) return toast('Nothing to unpack', true);
   const ins = G().edges.filter(e => e.to === n.id), outs = G().edges.filter(e => e.from === n.id);
-  unpack(graph, [n.x, n.y], c.name || n.label || 'Agent');
+  if (unpack(graph, [n.x, n.y], c.name || n.label || 'Agent') === false) return;
   L.hist.pop(); // one undo step for the whole unpack
   const added = G().nodes.slice(-graph.nodes.filter(x => !['input', 'output'].includes(x.type)).length);
   const first = added.find(x => !B(x.type).attach && x.type !== 'loop'), flowLast = [...added].reverse().find(x => !B(x.type).attach && x.type !== 'loop');
@@ -162,6 +166,8 @@ function summary(n) {
   const c = n.config || {};
   if (n.type === 'llm') return E(c.model || 'default model') + ' · ' + E((c.system || '').slice(0, 54));
   if (n.type === 'prompt') return E((c.text || '').slice(0, 70));
+  if (n.type === 'router' && GM() && c.mode !== 'classify') return 'a tool call, or done';
+  if (n.type === 'llm' && GM()) return E(c.model || '') + ' · one call per visit';
   if (n.type === 'router') return 'routes: ' + E((c.routes || []).join(', '));
   if (n.type === 'knowledge') return (c.kb_ids || []).length + ' knowledge base(s)';
   if (n.type === 'http') return E((c.allowed_domains || []).join(', ') || 'no domains yet') + (c.allow_writes ? ' · writes' : '');
@@ -207,6 +213,7 @@ function draw() {
   drawEdges();
 }
 function portXY(n, side) { const el = document.querySelector(`.al-node[data-id="${n.id}"]`); const w = el ? el.offsetWidth : 180; return side === 'out' ? [n.x + w + 1, n.y + 20] : [n.x - 1, n.y + 20]; }
+function belly(n) { const el = document.querySelector(`.al-node[data-id="${n.id}"]`); return [n.x + (el ? el.offsetWidth : 180) / 2, n.y + (el ? el.offsetHeight : 60)]; }
 function curve(a, b) { const dx = Math.max(50, Math.abs(b[0] - a[0]) / 2); return `M${a[0]},${a[1]} C${a[0] + dx},${a[1]} ${b[0] - dx},${b[1]} ${b[0]},${b[1]}`; }
 function drawEdges(temp) {
   const w = $('#cvEdges'); if (!w) return;
@@ -215,10 +222,18 @@ function drawEdges(temp) {
   w.innerHTML = G().edges.map((e, i) => { const a = by[e.from], b = by[e.to]; if (!a || !b) return '';
     const att = attaches(a), p1 = portXY(a, 'out');
     let d, p2;
-    p2 = portXY(b, 'in'); d = curve(p1, p2);
+    p2 = portXY(b, 'in');
+    const leftward = GM() && !att && p2[0] < p1[0] + 20, down = b.y > a.y + 80, back = leftward && !down;
+    let lane = 0;
+    if (leftward && down) { const q = belly(a); lane = (q[1] + p2[1]) / 2; d = `M${q[0]},${q[1]} C${q[0]},${q[1] + 60} ${p2[0] - 70},${p2[1]} ${p2[0]},${p2[1]}`; }
+    else if (back) { const q = belly(b); lane = Math.max(p1[1], q[1]) + 40 + (i % 4) * 10; d = `M${p1[0]},${p1[1]} C${p1[0] + 60},${p1[1]} ${q[0] + 30 + (i % 4) * 8},${lane + 40} ${q[0] + (i % 4) * 8},${q[1]}`; }
+    if (!leftward) d = curve(p1, p2);
     const key = `${e.from}>${e.to}>${e.label || ''}`, on = lit && lit.has(key);
     const mid = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
-    return `<path class="al-wire${att ? ' cfg' : ''}${st().selEdge === i ? ' sel' : ''}${on ? ' lit' : ''}" d="${d}"/><path class="al-hit" data-i="${i}" d="${d}"/>${e.label ? `<text x="${mid[0]}" y="${mid[1] - 7}" class="al-elabel">${E(e.label)}</text>` : ''}`; }).join('') +
+    const lab = e.label || (GM() && a.type === 'router' && (a.config || {}).mode !== 'classify' && !TOOLT.has(b.type) && b.type !== 'approval' ? 'done' : '');
+    if (leftward) { mid[1] = lane + 4; if (back) mid[0] = (p1[0] + belly(b)[0]) / 2 + 30; }
+    e = { ...e, label: lab };
+    return `<path class="al-wire${att ? ' cfg' : ''}${back ? ' back' : ''}${st().selEdge === i ? ' sel' : ''}${on ? ' lit' : ''}" d="${d}"/><path class="al-hit" data-i="${i}" d="${d}"/>${e.label ? `<text x="${mid[0]}" y="${mid[1] - 7}" class="al-elabel">${E(e.label)}</text>` : ''}`; }).join('') +
     (temp ? `<path class="al-wire temp" d="${curve(temp[0], temp[1])}"/>` : '');
   w.querySelectorAll('.al-hit').forEach(p => p.addEventListener('pointerdown', ev => { ev.stopPropagation(); st().selEdge = +p.dataset.i; st().sel = null; drawEdges(); L.tab = 'anatomy'; pane(); }));
 }
@@ -231,11 +246,18 @@ function wire(e, from) {
     const t = document.elementFromPoint(ev.clientX, ev.clientY), el = t && t.closest('.al-node'); drawEdges();
     if (!el || el.dataset.id === from.id) return;
     const to = G().nodes.find(n => n.id === el.dataset.id), fa = B(from.type).attach, ta = B(to.type);
-    if (fa === true && to.type !== 'llm') return toast(`${B(from.type).label} plugs into a Model block`, true);
-    if (ta.attach === true || ta.standalone || to.type === 'input') return toast(to.type === 'input' ? 'Nothing flows into Input' : `${ta.label} plugs into a Model; drag from its right dot to a Model`, true);
+    if (GM()) {
+      if (CFG.has(from.type) && to.type !== 'llm') return toast(`${B(from.type).label} sets up a Model: wire it into a Model`, true);
+      if (CFG.has(to.type) || to.type === 'input') return toast(to.type === 'input' ? 'Nothing flows into Input' : `${ta.label} sets up a Model; drag from its right dot to a Model`, true);
+    } else {
+      if (fa === true && to.type !== 'llm') return toast(`${B(from.type).label} plugs into a Model block`, true);
+      if (ta.attach === true || ta.standalone || to.type === 'input') return toast(to.type === 'input' ? 'Nothing flows into Input' : `${ta.label} plugs into a Model; drag from its right dot to a Model`, true);
+    }
     if (G().edges.some(x => x.from === from.id && x.to === to.id)) return;
     const edge = { from: from.id, to: to.id };
-    if (from.type === 'router') { const routes = (from.config || {}).routes || [];
+    if (GM() && from.type === 'critic') { const v = await dialog('Which wire?', `<label class="f">This wire is for drafts that<select name="label"><option value="pass">pass the review</option><option value="revise">are sent back to be revised</option></select></label>`, 'Connect'); if (!v) return; edge.label = v.label; }
+    else if (GM() && from.type === 'router' && (from.config || {}).mode !== 'classify') { /* tool router: tools by target, anything else is "done" */ }
+    else if (from.type === 'router') { const routes = (from.config || {}).routes || [];
       const v = await dialog('Which route?', `<label class="f">Send messages classified as<select name="label">${routes.map(x => `<option>${E(x)}</option>`).join('')}</select></label>`, 'Connect'); if (!v) return; edge.label = v.label; }
     push(); G().edges.push(edge); draw(); pane();
   };
@@ -256,6 +278,18 @@ function anatomy(p) {
   const n = G().nodes.find(x => x.id === st().sel);
   if (!n) {
     const errs = st().build.errors || [], warn = (L.safety ? L.safety.findings.filter(x => x.level === 'block' || x.level === 'warn') : []);
+    if (GM()) {
+      const fs = G().state = G().state || [];
+      p.innerHTML = `<h3>A graph agent</h3><p>A state machine, the way LangGraph builds agents. Every block reads the shared <b>state</b> and writes back to it; the wires decide which block runs next, and loops are drawn on the board.</p>
+        <div class="al-cycle"><div><b>Model</b>one call</div><div><b>Router</b>tool call or done?</div><div><b>Tool</b>runs, result into state</div><div><b>Back</b>to the model</div></div>
+        <p class="al-muted">Loops stop at the step budget (default 25 visits) and the run's spending limits. Approvals pause the run; a fork restarts from any step with its state.</p>
+        <h4>State</h4><table class="al-state"><tr><td><code>task</code></td><td>what the run was asked</td></tr><tr><td><code>messages</code></td><td>the conversation the Model sees, tool results included</td></tr><tr><td><code>last_text</code></td><td>what the last block produced</td></tr><tr><td><code>plan</code></td><td>steps from a Planner</td></tr><tr><td><code>answer</code></td><td>what the Output returns</td></tr>
+        ${fs.map((x, i) => `<tr><td><input data-sf="${i}" data-sk="name" value="${E(x.name || '')}" placeholder="field" ${dis} aria-label="Field name"></td><td><div class="row"><input data-sf="${i}" data-sk="initial" value="${E(x.initial || '')}" placeholder="starts as" ${dis} aria-label="Initial value">${edit ? `<button class="btn quiet" data-act="labStateDel" data-i="${i}" aria-label="Remove field">×</button>` : ''}</div></td></tr>`).join('')}</table>
+        ${edit ? '<button class="btn" data-act="labStateAdd">Add a state field</button>' : ''}<p class="al-muted small">A Model can write its answer into a field (its "write to" setting) and read one with {state.field} in its instructions.</p>
+        <h4>This design</h4>${errs.length || warn.length ? `<ul class="al-probs">${errs.map(x => `<li class="bad">${E(x)}</li>`).join('')}${warn.map(x => `<li class="${x.level === 'block' ? 'bad' : 'warn'}">${E(x.title)}</li>`).join('')}</ul>` : '<p class="al-muted">Nothing to fix. Open Physiology and run it.</p>'}`;
+      p.querySelectorAll('[data-sf]').forEach(x => x.onchange = () => { push(); fs[+x.dataset.sf][x.dataset.sk] = x.value.trim(); dirty(); });
+      return;
+    }
     p.innerHTML = `<h3>What an agent is</h3><p>A language model running in a loop, with tools it can ask to use. The model only ever predicts text. The program around it turns some of that text into actions and feeds the results back.</p>
       <div class="al-cycle"><div><b>Perceive</b>read context</div><div><b>Think</b>model call</div><div><b>Act</b>run a tool</div><div><b>Observe</b>append result</div></div>
       <p class="al-muted">The cycle repeats until the model answers in plain text or the step budget runs out.</p>
@@ -265,7 +299,7 @@ function anatomy(p) {
   let s = f('Label', `<input data-k="label" value="${E(n.label || '')}" placeholder="${E(d.label)}" ${dis}>`);
   const num = (k, l, v, mn = 0, mx = 100000, step = 1) => f(l, `<input type="number" data-c="${k}" data-num min="${mn}" max="${mx}" step="${step}" value="${E(c[k] ?? v)}" ${dis}>`);
   const calls = () => num('max_calls', 'Calls allowed per run (0: no limit)', 0, 0, 100);
-  if (n.type === 'llm') s += f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`) + f('Instructions (system prompt)', `<textarea data-c="system" rows="7" ${dis}>${E(c.system || '')}</textarea>`) + `<div class="fgrid">${num('temperature', 'Temperature', 0.3, 0, 2, 0.1)}${num('max_tokens', 'Max tokens', 2048, 64, 64000)}${num('max_steps', 'Tool steps', 6, 1, 12)}</div>`;
+  if (n.type === 'llm') s += f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`) + f('Instructions (system prompt)', `<textarea data-c="system" rows="7" ${dis}>${E(c.system || '')}</textarea>`) + `<div class="fgrid">${num('temperature', 'Temperature', 0.3, 0, 2, 0.1)}${num('max_tokens', 'Max tokens', 2048, 64, 64000)}${GM() ? '' : num('max_steps', 'Tool steps', 6, 1, 12)}</div>` + (GM() ? f('Also write its answer to state field (optional)', `<input data-c="write_to" value="${E(c.write_to || '')}" placeholder="e.g. draft" ${dis}>`) + '<p class="al-muted small">In graph mode a Model makes one call per visit; the loop is the wires. Use {state.field} in its instructions to read a state field.</p>' : '');
   if (n.type === 'prompt') s += f('Name (for versions and studies)', `<input data-c="name" value="${E(c.name || '')}" ${dis}>`) + f('Instructions', `<textarea data-c="text" rows="8" ${dis}>${E(c.text || '')}</textarea>`) + f('With the model\'s own instructions', `<select data-c="mode" ${dis}><option value="replace" ${c.mode !== 'append' ? 'selected' : ''}>Replace them</option><option value="append" ${c.mode === 'append' ? 'selected' : ''}>Add to them</option></select>`);
   if (n.type === 'planner') s += f('How to plan', `<textarea data-c="instruction" rows="3" ${dis}>${E(c.instruction || '')}</textarea>`) + f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`);
   if (n.type === 'knowledge') s += `<div class="checks">${(st().kbs || []).map(k => `<label><input type="checkbox" data-list="kb_ids" value="${k.id}" ${(c.kb_ids || []).map(String).includes(String(k.id)) ? 'checked' : ''} ${dis}> ${E(k.name)} <span class="al-muted small">${k.docs} docs</span></label>`).join('') || '<p class="al-muted">No knowledge bases yet: create one on the Knowledge page.</p>'}</div>` + calls();
@@ -277,7 +311,9 @@ function anatomy(p) {
   if (n.type === 'sub_agent') s += `<div class="checks">${(st().builds || []).filter(b => b.kind !== 'app' && b.id !== st().build.id).map(b => `<label><input type="checkbox" data-list="build_ids" value="${b.id}" ${(c.build_ids || []).map(String).includes(String(b.id)) ? 'checked' : ''} ${dis}> ${E(b.name)}</label>`).join('') || '<p class="al-muted">No other agents yet.</p>'}</div>` + calls();
   if (n.type === 'mcp') s += f('Server URL (HTTP transport)', `<input data-c="url" value="${E(c.url || '')}" placeholder="https://mcp.example.com/mcp" ${dis}>`) + f('Credential from the vault', `<select data-c="secret" ${dis}><option value="">None</option>${(st().vault || []).map(v => `<option ${v.name === c.secret ? 'selected' : ''}>${E(v.name)}</option>`).join('')}</select>`) + f('Tools to offer (comma-separated, blank: all)', `<input data-c="tools" data-csv value="${E((c.tools || []).join(', '))}" ${dis}>`) + f('What its tools do', `<select data-c="effects" ${dis}><option ${c.effects === 'only reads' ? 'selected' : ''}>only reads</option><option ${c.effects !== 'only reads' ? 'selected' : ''}>changes things</option></select>`) + calls();
   if (n.type === 'agent') s += `<p class="al-muted">${c.build_id ? `Linked to the saved agent <a href="#" data-go="studio" data-build="${c.build_id}">${E(c.name || '#' + c.build_id)}</a>.` : `A ready-made ${E(c.name || '')} agent, carried inside this design.`}</p>` + f('What it does (a Model reads this)', `<textarea data-c="description" rows="3" ${dis}>${E(c.description || '')}</textarea>`) + calls() + (edit ? '<button class="btn" data-act="labUnpack">Unpack into its blocks</button>' : '');
-  if (n.type === 'router') s += f('Routes (comma-separated)', `<input data-c="routes" data-csv value="${E((c.routes || []).join(', '))}" ${dis}>`) + f('How to decide', `<textarea data-c="instruction" rows="3" ${dis}>${E(c.instruction || '')}</textarea>`) + f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`);
+  if (n.type === 'router' && GM()) s += f('What it does', `<select data-c="mode" ${dis}><option value="tools" ${c.mode !== 'classify' ? 'selected' : ''}>Dispatch the model's tool calls, or exit when it answers</option><option value="classify" ${c.mode === 'classify' ? 'selected' : ''}>Classify the last message into labelled routes</option></select>`);
+  if (n.type === 'router' && GM() && c.mode !== 'classify') s += '<p class="al-muted small">Wire it to tool blocks (each with a wire back to the model) and to one block for when the model is done. Put a Human approval between this router and any tool that changes things.</p>';
+  else if (n.type === 'router') s += f('Routes (comma-separated)', `<input data-c="routes" data-csv value="${E((c.routes || []).join(', '))}" ${dis}>`) + f('How to decide', `<textarea data-c="instruction" rows="3" ${dis}>${E(c.instruction || '')}</textarea>`) + f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`);
   if (n.type === 'merge') s += f('Instruction for joining (blank: just join)', `<textarea data-c="instruction" rows="3" ${dis}>${E(c.instruction || '')}</textarea>`) + f('Model', `<select data-c="model" ${dis}>${m(c.model)}</select>`);
   if (n.type === 'loop') s += num('max_calls', 'Model calls allowed per run', 24, 1, 500);
   if (n.type === 'guard') s += `<label class="cb"><input type="checkbox" data-c="redact_pii" data-bool ${c.redact_pii !== false ? 'checked' : ''} ${dis}> Redact emails, phones, card and SSN numbers</label><label class="cb"><input type="checkbox" data-c="block_injection" data-bool ${c.block_injection !== false ? 'checked' : ''} ${dis}> Block prompt-injection attempts</label>` + num('max_chars', 'Max characters', 20000, 100, 500000);
@@ -312,11 +348,12 @@ async function blockCode(p) {
   p.innerHTML = `<h3>${E(n.label || B(n.type).label)}</h3><p class="al-muted">${lines ? 'The lines this block contributes to the Python file.' : B(n.type).attach ? 'This block has no function of its own: it becomes part of the Model it plugs into (its tool function and schema, or text in the instructions). See it in the Python tab.' : 'No code for this block.'}</p>${lines ? `<pre class="al-code">${E(lines)}</pre>` : ''}`;
 }
 async function code(p) {
+  if (GM()) L.codeTarget = 'langgraph';
   p.innerHTML = '<p class="al-muted">Writing the file…</p>';
   const r = await api('/api/lab/code', { method: 'POST', body: { graph: G(), target: L.codeTarget, name: st().build.name } });
   if (L.tab !== 'python') return;
   const n = G().nodes.find(x => x.id === st().sel);
-  p.innerHTML = `<div class="row"><div class="seg">${[['python', 'Python'], ['langgraph', 'LangGraph']].map(([k, l]) => `<button class="${k === L.codeTarget ? 'on' : ''}" data-ct="${k}">${l}</button>`).join('')}</div><span class="spacer"></span>
+  p.innerHTML = `<div class="row"><div class="seg">${(GM() ? [['langgraph', 'LangGraph (one-to-one with the board)']] : [['python', 'Python'], ['langgraph', 'LangGraph']]).map(([k, l]) => `<button class="${k === L.codeTarget ? 'on' : ''}" data-ct="${k}">${l}</button>`).join('')}</div><span class="spacer"></span>
       <button class="btn" data-act="labCopy">Copy</button><button class="btn" data-act="labDownload">Download ${E(r.filename)}</button></div>
     <p class="al-muted small">Calls models through your Kestrel gateway with a personal key, so usage stays metered and governed. ${L.codeTarget === 'langgraph' ? 'Human approvals become resumable interrupts (pip install langgraph).' : 'Standard library only.'}</p>
     ${r.problems.length ? `<p class="err small">${r.problems.map(E).join(' · ')}</p>` : ''}
@@ -409,6 +446,15 @@ A.labMenu = async el => {
   setTimeout(() => addEventListener('pointerdown', function off(e) { if (!box.contains(e.target) && e.target !== el) { box.hidden = true; removeEventListener('pointerdown', off); } }), 0);
 };
 function confirmLeave() { toast('Save or undo your changes first', true); return false; }
+A.labStateAdd = () => { push(); (G().state = G().state || []).push({ name: 'field' + (G().state.length + 1), initial: '' }); pane(); };
+A.labStateDel = el => { push(); G().state.splice(+el.dataset.i, 1); pane(); };
+A.labMode = async el => {
+  const want = el.dataset.m; if ((want === 'graph') === GM()) return;
+  if (!st().build.can_edit) return toast('You can view this design but not change it', true);
+  if (want === 'flow') return toast('A graph design stays a graph. Undo goes back to the flow design it came from.', true);
+  if (G().nodes.length > 2 && !(await dialog('Redraw as a graph?', '<p>The board is redrawn as a LangGraph state machine: tools become their own blocks wired back to the model, critics get pass and revise wires, and loops are drawn. Undo brings the flow design back.</p>', 'Redraw'))) return;
+  try { const r = await api('/api/lab/convert', { method: 'POST', body: { graph: G() } }); push(); st().graph = r.graph; st().sel = null; st().selEdge = null; draw(); pane(); dirty(); toast('Now a graph: loops are drawn, tools are blocks. Undo to go back.'); } catch (e) { toast(e.message, true); }
+};
 A.labClear = () => { if (!G().nodes.length) return; push(); G().nodes = []; G().edges = []; st().sel = null; draw(); pane(); toast('Cleared. Undo brings it back.'); };
 A.labHelp = () => { const h = $('#alHelp'); if (h) h.hidden = !h.hidden; };
 A.labFull = () => { const a = document.querySelector('.al'); if (!a) return; a.classList.toggle('full'); document.body.classList.toggle('al-fullscreen', a.classList.contains('full')); draw(); };
@@ -438,7 +484,7 @@ async function openRun(id) {
     if (L.run.status !== 'running') { clearInterval(L.poll); L.firing = null; draw(); L.runs = await api('/api/runs?build_id=' + st().build.id + '&limit=25'); drawTimeline(); }
   }, 600);
 }
-function next(cp) { const k = (cp.lit || [])[0]; return k ? k.split('>')[1] : null; }
+function next(cp) { if (cp.state) return cp.next || null; const k = (cp.lit || [])[0]; return k ? k.split('>')[1] : null; }
 function drawTimeline() {
   const p = $('#alPane'); if (!p || L.tab !== 'timeline') return;
   const r = L.run, cps = r ? r.checkpoints || [] : [];
@@ -449,18 +495,19 @@ function drawTimeline() {
        <label class="f">Note (optional)<input id="alApNote"></label><div class="row"><button class="btn primary" data-act="labApprove" data-v="1">Approve and continue</button><button class="btn" data-act="labApprove" data-v="0">Decline</button></div></div>` : ''}
     ${r.error ? `<p class="err">${E(r.error)}</p>` : ''}${r.output ? `<h4>Answer</h4><div class="al-answer">${SA().md(r.output)}</div>` : ''}
     <h4>Checkpoints</h4><p class="al-muted small">One per block the run passed. Open one to edit what it produced and fork the run from there.</p>
-    <ul class="al-cps">${cps.map((c, i) => `<li data-cp="${i}" class="${c.replayed ? 'replayed' : ''}"><i style="background:${SYSC[B(c.type).system]}"></i><b>${E(c.label)}</b><span class="al-t">${c.t} ms</span>${c.replayed ? '<span class="al-t">kept</span>' : ''}<div class="small al-muted">${E(c.output.slice(0, 120))}</div></li>`).join('') || '<li class="al-muted">No checkpoints yet.</li>'}</ul>
+    <ul class="al-cps">${cps.map((c, i) => `<li data-cp="${i}" class="${c.replayed ? 'replayed' : ''}"><i style="background:${SYSC[B(c.type).system]}"></i>${c.state ? `<span class="al-step">${i + 1}</span>` : ''}<b>${E(c.label)}</b><span class="al-t">${c.t} ms</span>${c.replayed ? '<span class="al-t">kept</span>' : ''}<div class="small al-muted">${E(c.output.slice(0, 120))}</div></li>`).join('') || '<li class="al-muted">No checkpoints yet.</li>'}</ul>
     <div id="alCp"></div>
     ${r.status === 'ok' && st().build.can_edit ? `<div class="al-savecase">Save this run into a dataset: <select id="alDsLbl"><option value="good">as a good reference</option><option value="bad">as a bad example</option></select> <input id="alDsName" value="${E(L.dataset)}" size="10" aria-label="Dataset"> <button class="btn" data-act="labSaveCase">Save</button></div>` : ''}
     <details class="al-steps-d"><summary>Every step (${(r.steps || []).length})</summary>${SA().traceHtml(r)}</details>` : empty('No runs yet. Press Run.')}`;
   const pick = $('#alRunPick'); if (pick && r) pick.onchange = () => openRun(+pick.value);
   p.querySelectorAll('[data-cp]').forEach(li => li.onclick = () => { const c = cps[+li.dataset.cp]; st().sel = c.node; draw();
     $('#alCp').innerHTML = `<div class="al-cpbox"><h4>${E(c.label)}</h4><div class="small al-muted">received</div><div class="al-ask">${E(c.input.slice(0, 3000))}</div>
+      ${c.state ? `<div class="small al-muted">state after this step</div><table class="al-state">${Object.entries(c.state).filter(([k, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)).map(([k, v]) => `<tr><td><code>${E(k)}</code></td><td>${E((typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 300))}</td></tr>`).join('')}</table>` : ''}
       <label class="f">produced (edit it to fork)<textarea id="alCpOut" rows="6">${E(c.output)}</textarea></label>
-      <div class="row"><button class="btn" data-act="labFork" data-node="${E(c.node)}" data-d="original">Fork with the design it ran</button><button class="btn" data-act="labFork" data-node="${E(c.node)}" data-d="current">Fork with the canvas design</button></div></div>`; });
+      <div class="row"><button class="btn" data-act="labFork" data-node="${E(c.node)}" data-i="${+li.dataset.cp}" data-d="original">Fork with the design it ran</button><button class="btn" data-act="labFork" data-node="${E(c.node)}" data-i="${+li.dataset.cp}" data-d="current">Fork with the canvas design</button></div></div>`; });
 }
 A.labApprove = async el => { try { const r = await api(`/api/runs/${L.run.id}/approve`, { method: 'POST', body: { approve: el.dataset.v === '1', note: ($('#alApNote') || {}).value || '' } }); toast(r.status === 'denied' ? 'Declined' : 'Approved'); openRun(L.run.id); } catch (e) { toast(e.message, true); } };
-A.labFork = async el => { try { if (el.dataset.d === 'current' && snap() !== L.saved) await A.labSave(); const r = await api(`/api/runs/${L.run.id}/fork`, { method: 'POST', body: { node: el.dataset.node, output: $('#alCpOut').value, design: el.dataset.d } }); toast(`Forked: ${r.kept} checkpoints kept`); L.runs = null; openRun(r.id); } catch (e) { toast(e.message, true); } };
+A.labFork = async el => { try { if (el.dataset.d === 'current' && snap() !== L.saved) await A.labSave(); const r = await api(`/api/runs/${L.run.id}/fork`, { method: 'POST', body: { node: el.dataset.node, index: el.dataset.i != null ? +el.dataset.i : null, output: $('#alCpOut').value, design: el.dataset.d } }); toast(`Forked: ${r.kept} checkpoints kept`); L.runs = null; openRun(r.id); } catch (e) { toast(e.message, true); } };
 A.labSaveCase = async () => { try { L.dataset = $('#alDsName').value.trim() || 'default'; await api(`/api/runs/${L.run.id}/save_case`, { method: 'POST', body: { dataset: L.dataset, label: $('#alDsLbl').value } }); toast('Saved into ' + L.dataset); } catch (e) { toast(e.message, true); } };
 
 // ------------------------------------------------------------------ Study: datasets, judges, A/B, release gate

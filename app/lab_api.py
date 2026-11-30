@@ -58,6 +58,17 @@ def lab_maths(body: MathsIn, pr: Principal = Depends(current)):
     return maths.explain(body.graph, body.node)
 
 
+@api.post("/lab/convert")
+def lab_convert(body: GraphIn, pr: Principal = Depends(current)):
+    """A flow design redrawn as a LangGraph-style state machine: tool loops and revise loops on the board."""
+    from .engine.graphkit import convert
+    from .engine.runner import validate
+    if body.graph.get("mode") == "graph":
+        raise HTTPException(400, "This design is already in graph mode")
+    g = convert(body.graph)
+    return {"graph": g, "problems": validate(g)}
+
+
 @api.post("/lab/code")
 def lab_code(body: GraphIn, pr: Principal = Depends(current)):
     return codegen.generate(body.graph, body.target, name=body.name, url=S.get("public_url") or "https://your-kestrel",
@@ -126,6 +137,7 @@ async def approve(rid: int, body: ApproveIn, pr: Principal = Depends(current), d
 
 class ForkIn(BaseModel):
     node: str
+    index: int | None = None
     output: str | None = Field(None, max_length=50000)
     design: str = Field("original", pattern="^(original|current)$")
 
@@ -138,7 +150,7 @@ async def fork(rid: int, body: ForkIn, pr: Principal = Depends(current), db: DB 
         raise HTTPException(404, "Its agent is gone")
     graph = (r.graph or b.graph) if body.design == "original" else b.graph
     try:
-        preset, active = fork_plan(r, body.node, body.output, graph or {})
+        preset, active = fork_plan(r, body.node, body.output, graph or {}, body.index)
     except GraphError as e:
         raise HTTPException(400, str(e))
     person = db.get(Person, pr.id)

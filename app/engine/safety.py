@@ -25,6 +25,9 @@ def _label(n: dict) -> str:
 
 def most_calls(graph: dict) -> int:
     """An upper bound on model calls in one run (not counting agents used as blocks)."""
+    if graph.get("mode") == "graph":
+        from .graphkit import most_calls as mc
+        return mc(graph)
     nodes = graph.get("nodes") or []
     total = 0
     crit_src = {}
@@ -52,6 +55,9 @@ def most_calls(graph: dict) -> int:
 
 
 def analyze(graph: dict) -> dict:
+    if graph.get("mode") == "graph":
+        from .graphkit import analyze as analyze_graph
+        return analyze_graph(graph)
     nodes = {n["id"]: n for n in graph.get("nodes") or []}
     edges = graph.get("edges") or []
     find = []

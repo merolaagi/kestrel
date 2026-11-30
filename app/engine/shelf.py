@@ -181,6 +181,9 @@ SHELF = [
                    "suggested wording. Say clearly this is not legal advice and a lawyer must review.", ("knowledge",),
                    approval="A lawyer reviews before anything is sent.")),
 ]
+from .graphkit import GRAPH_SHELF  # noqa: E402
+
+SHELF += GRAPH_SHELF
 BY_KEY = {k: (g, n, d, f) for k, g, n, d, f in SHELF}
 
 

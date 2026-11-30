@@ -12,6 +12,7 @@ Flow edges connect senses/brain/nerve/immune blocks. Edges from memory/hands blo
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import re
 import time
@@ -149,12 +150,12 @@ BLOCKS = {
               "Its tools act on real systems and its output is outside text. Mark what it does honestly; Safety treats it as both.",
               {"url": "", "secret": "", "auth_header": "Authorization", "auth_prefix": "Bearer ", "tools": [],
                "effects": CHANGES, "max_calls": 0}, attach=True),
-    "router": _b("nerve", "Router", "Sends the task down one branch",
+    "router": _b("nerve", "Router", "Sends the task down one branch (graph mode: dispatches tool calls or exits)",
                  "Reads the task and decides where control goes: one labelled branch out of several.",
                  "A list of route labels, how to decide, and a (usually small) model.",
                  "A short model call classifies the task; only the arrow with that label carries on.",
                  "Labels that overlap. A catch-all route missing, so odd inputs go down the wrong branch.",
-                 {"routes": ["sales", "support", "other"], "instruction": "", "model": ""}),
+                 {"routes": ["sales", "support", "other"], "instruction": "", "model": "", "mode": "classify"}),
     "parallel": _b("nerve", "Parallel", "Runs its branches at the same time",
                    "Splits the run. Every block wired out of it starts a branch, and the branches run concurrently.",
                    "Nothing of its own: it passes the task to each branch.",
@@ -223,6 +224,9 @@ def ekey(e: dict) -> str:
 
 
 def validate(graph: dict) -> list[str]:
+    if graph.get("mode") == "graph":
+        from .graphrun import validate_graph
+        return validate_graph(graph)
     nodes = {n.get("id"): n for n in graph.get("nodes") or []}
     edges = graph.get("edges") or []
     errs = []
@@ -614,6 +618,9 @@ class Execution:
     # ---------------------------------------------------------------- the flow
     async def run(self, graph: dict, text: str, task: str = "other", preset: dict | None = None,
                   preset_active: list | None = None, approved: list | None = None) -> tuple[str, list]:
+        if graph.get("mode") == "graph":
+            from .graphrun import GraphRun
+            return await GraphRun(self, graph, text).run((preset or {}).get("__graph_resume"))
         errs = validate(graph)
         if errs:
             raise GraphError("; ".join(errs))
@@ -883,7 +890,8 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
     except Paused as p:
         status = "waiting"
         waiting = {"node": p.node["id"], "label": p.node.get("label") or BLOCKS["approval"]["label"],
-                   "note": (p.node.get("config") or {}).get("note", ""), "text": p.text[:8000]}
+                   "note": (p.node.get("config") or {}).get("note", ""), "text": p.text[:8000],
+                   "resume": getattr(p, "resume", None), "calls": getattr(p, "call_ids", None) or []}
     except G.Blocked as e:
         status, error = "blocked", e.message
     except GraphError as e:
@@ -893,8 +901,8 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
     finally:
         G.CURRENT_BUILD.reset(tok)
     state = {"outputs": getattr(ex, "state_outputs", {}), "active": getattr(ex, "state_active", []),
-             "checkpoints": [c for c in (prior.get("checkpoints") or []) if c.get("node") in (preset or {})] + ex.checkpoints
-             if preset else ex.checkpoints,
+             "checkpoints": ((prior.get("checkpoints") or []) + ex.checkpoints if "__graph_resume" in (preset or {}) and prior.get("waiting")
+                             else [c for c in (prior.get("checkpoints") or []) if c.get("node") in (preset or {})] + ex.checkpoints) if preset else ex.checkpoints,
              "approved": sorted(set(approved or [])), "waiting": waiting,
              "waited_s": float(prior.get("waited_s") or 0), "paused_at": utcnow().isoformat() if waiting else None}
     with SessionLocal() as db:
@@ -926,7 +934,8 @@ async def resume_run(run_id: int, person: Person, approve: bool, note: str = "")
             raise GraphError("This run is not waiting for approval")
         st = dict(r.state or {})
         w = st.get("waiting") or {}
-        if not approve:
+        graph_mode = (r.graph or {}).get("mode") == "graph" and w.get("resume")
+        if not approve and not (graph_mode and w.get("calls")):
             r.status, r.finished_at = "denied", utcnow()
             r.output = f"Stopped at {w.get('label', 'Human approval')}: {person.name} declined." + (f" Note: {note}" if note else "")
             r.steps = list(r.steps or []) + [{"node": w.get("node"), "type": "approval", "label": w.get("label"), "depth": 0,
@@ -939,7 +948,7 @@ async def resume_run(run_id: int, person: Person, approve: bool, note: str = "")
             return r
         r.status = "running"
         r.steps = list(r.steps or []) + [{"node": w.get("node"), "type": "approval", "label": w.get("label"), "depth": 0,
-                                          "output": f"approved by {person.name}", "note": note}]
+                                          "output": f"{'approved' if approve else 'declined'} by {person.name}", "note": note}]
         if st.get("paused_at"):
             from datetime import datetime
             st["waited_s"] = float(st.get("waited_s") or 0) + (utcnow() - datetime.fromisoformat(st["paused_at"])).total_seconds()
@@ -947,13 +956,36 @@ async def resume_run(run_id: int, person: Person, approve: bool, note: str = "")
             r.state = dict(st)
         db.commit()
         build_id, text, graph = r.build_id, r.input, r.graph
+    if graph_mode:
+        res = dict(w["resume"])
+        if approve:
+            res["approved"] = (w.get("calls") or []) + [w.get("node")]
+        else:
+            res["declined"] = w.get("calls") or []
+        return await run_build(build_id, person, text, "resume", run_id=run_id, graph=graph, preset={"__graph_resume": res},
+                               approved=st.get("approved") or [])
     return await run_build(build_id, person, text, "resume", run_id=run_id, graph=graph, preset=st.get("outputs") or {},
                            preset_active=st.get("active") or [], approved=(st.get("approved") or []) + [w.get("node")])
 
 
-def fork_plan(run: Run, node: str, new_output: str | None, graph: dict) -> tuple[dict, list]:
-    """Checkpoints before `node` are kept; `node` gets the edited output (or reruns if None); the rest reruns."""
+def fork_plan(run: Run, node: str, new_output: str | None, graph: dict, index: int | None = None) -> tuple[dict, list]:
+    """Checkpoints before `node` are kept; `node` gets the edited output (or reruns if None); the rest reruns.
+    In graph mode a checkpoint carries the whole state, so the fork restores it and carries on from where it went next."""
     cps = (run.state or {}).get("checkpoints") or []
+    if graph.get("mode") == "graph":
+        i = index if index is not None and 0 <= index < len(cps) and cps[index]["node"] == node else next(
+            (k for k in range(len(cps) - 1, -1, -1) if cps[k]["node"] == node), None)
+        if i is None or not cps[i].get("state"):
+            raise GraphError("That block has no checkpoint in this run")
+        stt = copy.deepcopy(cps[i]["state"])
+        if new_output is not None:
+            stt["last_text"] = new_output
+            if stt.get("messages") and stt["messages"][-1].get("role") == "assistant" and not stt["messages"][-1].get("tool_calls"):
+                stt["messages"][-1]["content"] = new_output
+        if not cps[i].get("next") or cps[i]["next"] not in {n["id"] for n in graph.get("nodes") or []}:
+            raise GraphError("Control stopped after that block; pick an earlier one")
+        stt["pending"] = []
+        return {"__graph_resume": {"node": cps[i]["next"], "state": stt}}, []
     idx = next((i for i, c in enumerate(cps) if c["node"] == node), None)
     if idx is None:
         raise GraphError("That block has no checkpoint in this run")
