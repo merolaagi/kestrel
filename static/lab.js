@@ -7,7 +7,7 @@ const { R, A, S, api, E, $, toast, dialog, money, tok, when, empty } = window.K;
 const SA = () => window.K.studioAPI;
 const L = { tab: 'anatomy', shelf: null, hist: [], fut: [], saved: '', run: null, runs: null, codeTarget: 'python', study: null, dataset: 'default',
             firing: null, poll: null, inspW: null };
-const TABS = [['anatomy', 'Anatomy'], ['code', 'Code'], ['maths', 'Maths'], ['physio', 'Physiology'], ['python', 'Python'], ['safety', 'Safety'], ['timeline', 'Timeline'], ['study', 'Study'], ['monitor', 'Monitor']];
+const TABS = [['anatomy', 'Anatomy'], ['code', 'Code'], ['maths', 'Maths'], ['physio', 'Physiology'], ['python', 'Python'], ['safety', 'Safety'], ['timeline', 'Timeline'], ['study', 'Study'], ['evolve', 'Evolve'], ['bench', 'Benchmark'], ['monitor', 'Monitor']];
 const SYSC = { senses: '#4F6170', brain: '#4656C9', memory: '#16857E', hands: '#B67A0A', nerve: '#8C3D92', immune: '#BC3B28' };
 const st = () => SA().ST;
 const G = () => st().graph;
@@ -246,7 +246,7 @@ function delEdge() { push(); G().edges.splice(st().selEdge, 1); st().selEdge = n
 A.labDelNode = delNode; A.labDelEdge = delEdge;
 
 // ------------------------------------------------------------------ the inspector
-function pane() { const p = $('#alPane'); if (!p) return; clearInterval(L.poll); ({ anatomy, code: blockCode, maths, physio, python: code, safety: safetyPane, timeline, study, monitor })[L.tab](p); }
+function pane() { const p = $('#alPane'); if (!p) return; clearInterval(L.poll); ({ anatomy, code: blockCode, maths, physio, python: code, safety: safetyPane, timeline, study, evolve, bench, monitor })[L.tab](p); }
 A.labTab = el => { if (el.preventDefault) {} L.tab = el.dataset.t; $('#alTabs').querySelectorAll('button').forEach(y => y.classList.toggle('on', y.dataset.t === L.tab)); pane(); };
 const f = (label, html) => `<label class="f">${E(label)}${html}</label>`;
 function anatomy(p) {
@@ -507,6 +507,54 @@ Object.assign(A, {
   async labStudy() { if (snap() !== L.saved) { try { await A.labSave(); } catch (_) { return; } } try { const r = await api(`/api/builds/${st().build.id}/studies`, { method: 'POST', body: { dataset: L.dataset, kind: 'single' } }); watchStudy(r.id); } catch (e) { toast(e.message, true); } },
   labOpenStudy(el) { L.study = +el.dataset.id; showStudy(L.study); },
 });
+
+// ------------------------------------------------------------------ Evolve: propose variants, score them, apply the winner
+async function evolve(p) {
+  const [h, cs] = await Promise.all([api(`/api/builds/${st().build.id}/evolve`), api(`/api/builds/${st().build.id}/cases`)]);
+  if (L.tab !== 'evolve') return;
+  const targets = G().nodes.filter(n => n.type === 'llm' || n.type === 'prompt'), edit = st().build.can_edit, cur = h.runs[0];
+  p.innerHTML = `<h3>Evolve</h3><p class="al-muted">Proposes variants of one model's instructions and settings, scores each on a dataset, and ranks them. Nothing changes until you apply a variant, which saves a new version.</p>
+    ${edit ? `<form id="alEvF"><div class="fgrid"><label class="f">Vary<select name="node">${targets.map(n => `<option value="${n.id}">${E(n.label || B(n.type).label)}</option>`).join('')}</select></label>
+      <label class="f">Score on<select name="dataset">${cs.datasets.map(d => `<option>${E(d)}</option>`).join('')}</select></label>
+      <label class="f">Rounds<input type="number" name="rounds" min="1" max="3" value="2"></label><label class="f">Variants a round<input type="number" name="variants" min="1" max="4" value="3"></label></div>
+      <button class="btn primary" ${targets.length && cs.cases.length ? '' : 'disabled'}>Evolve</button> ${cs.cases.length ? `<span class="al-muted small">${cs.cases.length} cases in all datasets</span>` : '<span class="al-muted small">Add cases on the Study tab first.</span>'}</form>` : ''}
+    <div id="alEv">${cur ? evolveHtml(cur) : ''}</div>
+    ${h.runs.length > 1 ? `<h5>Earlier</h5><ul class="al-vlist">${h.runs.slice(1).map(r => `<li>#${r.id} · v${r.version} · ${E(r.summary || r.status)}</li>`).join('')}</ul>` : ''}`;
+  const f = $('#alEvF'); if (f) f.onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(f));
+    if (snap() !== L.saved) { try { await A.labSave(); } catch (_) { return; } }
+    try { await api(`/api/builds/${st().build.id}/evolve`, { method: 'POST', body: { node: v.node, dataset: v.dataset, rounds: +v.rounds, variants: +v.variants } }); watch('evolve', evolve); } catch (er) { toast(er.message, true); } };
+  if (cur && cur.status === 'running') watch('evolve', evolve);
+}
+function evolveHtml(r) {
+  const best = Math.max(...r.variants.filter(v => v.score != null).map(v => v.score), 0), base = (r.variants[0] || {}).score;
+  return `<h5>Run #${r.id} · v${r.version} · ${E(r.dataset)} ${r.status === 'running' ? '<span class="chip info">running</span>' : ''}</h5>${r.summary ? `<p>${E(r.summary)}</p>` : ''}
+    <table class="al-study"><tr><th>#</th><th>Change</th><th class="n">Score</th><th class="n">Tokens</th><th></th></tr>
+    ${r.variants.filter(v => v.index != null).map(v => `<tr class="${v.score === best && v.index && best > base ? 'al-best' : ''}"><td>${v.index ? 'R' + v.round : '—'}</td><td>${E(v.change)}<details><summary class="small">instructions</summary><div class="small pre">${E(v.text || '')}</div></details></td>
+      <td class="n"><b>${Math.round(100 * v.score)}%</b>${v.index && base != null ? `<div class="small ${v.score > base ? 'ok' : 'al-muted'}">${v.score > base ? '+' : ''}${Math.round(100 * (v.score - base))}</div>` : ''}</td><td class="n">${tok(v.tokens)}</td>
+      <td>${v.index && r.status === 'done' && st().build.can_edit ? (r.applied === v.index ? '<span class="chip ok">applied</span>' : `<button class="btn" data-act="labApply" data-s="${r.id}" data-i="${v.index}">Apply</button>`) : ''}</td></tr>`).join('')}</table>`;
+}
+function watch(tab, fn) { clearTimeout(L.poll); L.poll = setTimeout(() => { if (L.tab === tab && $('#alPane')) fn($('#alPane')); }, 1200); }
+A.labApply = async el => { try { const r = await api(`/api/studies/${el.dataset.s}/apply`, { method: 'POST', body: { index: +el.dataset.i } }); st().graph = r.graph; st().build.version = r.version; L.saved = snap(); L.hist = []; draw(); dirty(); toast(`Applied: saved as v${r.version}`); evolve($('#alPane')); } catch (e) { toast(e.message, true); } };
+
+// ------------------------------------------------------------------ Benchmark: standard suites, scores by version
+async function bench(p) {
+  const [ss, h] = await Promise.all([api('/api/bench/suites'), api(`/api/builds/${st().build.id}/bench`)]);
+  if (L.tab !== 'bench') return;
+  const cur = h.runs[0], edit = st().build.can_edit;
+  const versions = [...new Set(h.runs.filter(r => r.status === 'done').map(r => r.version))].sort((a, b) => a - b);
+  const latest = v => h.runs.find(r => r.version === v && r.status === 'done');
+  p.innerHTML = `<h3>Benchmark</h3><p class="al-muted">The same standard suites for every agent, so you can see whether a change helped or hurt. Scores are kept by version.</p>
+    ${edit ? `<form id="alBnF"><div class="checks">${ss.suites.map(x => `<label class="al-check"><input type="checkbox" name="${x.key}" checked><span><b>${E(x.name)}</b> <span class="al-muted small">${x.cases} cases</span><br><span class="al-muted small">${E(x.description)}</span></span></label>`).join('')}</div><button class="btn primary">Run benchmark on v${st().build.version}</button></form>` : ''}
+    ${versions.length ? `<h5>By version</h5><table class="al-study"><tr><th>Suite</th>${versions.map(v => `<th class="n">v${v}</th>`).join('')}</tr>
+      ${ss.suites.map(x => `<tr><td>${E(x.name)}</td>${versions.map(v => { const s = (latest(v).suites || []).find(y => y.suite === x.key); return `<td class="n">${s ? Math.round(100 * s.score) + '%' : '—'}</td>`; }).join('')}</tr>`).join('')}
+      <tr><td><b>Overall</b></td>${versions.map(v => `<td class="n"><b>${Math.round(100 * (latest(v).score || 0))}%</b></td>`).join('')}</tr></table>` : ''}
+    ${cur ? `<h5>Run #${cur.id} · v${cur.version} ${cur.status === 'running' ? '<span class="chip info">running</span>' : ''}</h5>${cur.suites.map(x => `<details><summary><b>${E(x.name)}</b> ${Math.round(100 * x.score)}% <span class="al-muted small">${tok(x.tokens)} tokens</span></summary>
+      <ul class="al-vlist">${x.cases.map(c => `<li><span class="chip ${c.pass ? 'ok' : 'bad'}">${c.pass ? 'pass' : 'fail'}</span> ${E(c.name)} <div class="small al-muted">${E(c.why)}</div></li>`).join('')}</ul></details>`).join('')}` : '<p class="al-muted">No benchmark yet.</p>'}`;
+  const f = $('#alBnF'); if (f) f.onsubmit = async e => { e.preventDefault(); const keys = ss.suites.map(x => x.key).filter(k => f.elements[k].checked);
+    if (snap() !== L.saved) { try { await A.labSave(); } catch (_) { return; } }
+    try { await api(`/api/builds/${st().build.id}/bench`, { method: 'POST', body: { suites: keys } }); watch('bench', bench); } catch (er) { toast(er.message, true); } };
+  if (cur && cur.status === 'running') watch('bench', bench);
+}
 
 // ------------------------------------------------------------------ Monitor
 async function monitor(p) {

@@ -437,15 +437,15 @@ def _pct(xs: list, q: float):
 def monitor(bid: int, days: int = Query(30, ge=1, le=180), pr: Principal = Depends(current), db: DB = Depends(get_db)):
     b = _build(db, pr, bid)
     since = utcnow() - timedelta(days=days - 1)
-    rows = db.execute(select(Run.started_at, Run.finished_at, Run.status, Run.input_tokens, Run.output_tokens, Run.cost_usd)
+    rows = db.execute(select(Run.started_at, Run.finished_at, Run.status, Run.input_tokens, Run.output_tokens, Run.cost_usd, Run.state)
                       .where(Run.build_id == b.id, Run.started_at >= since.replace(hour=0, minute=0, second=0, microsecond=0))).all()
     by = defaultdict(lambda: {"runs": 0, "errors": 0, "lat": [], "tokens": 0, "cost": 0.0})
-    for st, fin, status, ti, to, c in rows:
+    for st, fin, status, ti, to, c, state in rows:
         d = by[st.date().isoformat()]
         d["runs"] += 1
         d["errors"] += status in ("error", "blocked")
         if fin:
-            d["lat"].append((fin - st).total_seconds() * 1000)
+            d["lat"].append(max(0.0, (fin - st).total_seconds() - float((state or {}).get("waited_s") or 0)) * 1000)  # not time spent waiting for a person
         d["tokens"] += (ti or 0) + (to or 0)
         d["cost"] += c or 0
     th = b.monitor or {}

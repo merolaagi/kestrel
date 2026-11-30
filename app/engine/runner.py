@@ -895,7 +895,8 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
     state = {"outputs": getattr(ex, "state_outputs", {}), "active": getattr(ex, "state_active", []),
              "checkpoints": [c for c in (prior.get("checkpoints") or []) if c.get("node") in (preset or {})] + ex.checkpoints
              if preset else ex.checkpoints,
-             "approved": sorted(set(approved or [])), "waiting": waiting}
+             "approved": sorted(set(approved or [])), "waiting": waiting,
+             "waited_s": float(prior.get("waited_s") or 0), "paused_at": utcnow().isoformat() if waiting else None}
     with SessionLocal() as db:
         r = db.get(Run, run.id)
         r.status, r.output, r.error, r.steps, r.state, r.graph = status, output, error[:2000], trace, state, g
@@ -939,6 +940,11 @@ async def resume_run(run_id: int, person: Person, approve: bool, note: str = "")
         r.status = "running"
         r.steps = list(r.steps or []) + [{"node": w.get("node"), "type": "approval", "label": w.get("label"), "depth": 0,
                                           "output": f"approved by {person.name}", "note": note}]
+        if st.get("paused_at"):
+            from datetime import datetime
+            st["waited_s"] = float(st.get("waited_s") or 0) + (utcnow() - datetime.fromisoformat(st["paused_at"])).total_seconds()
+            st["paused_at"] = None
+            r.state = dict(st)
         db.commit()
         build_id, text, graph = r.build_id, r.input, r.graph
     return await run_build(build_id, person, text, "resume", run_id=run_id, graph=graph, preset=st.get("outputs") or {},

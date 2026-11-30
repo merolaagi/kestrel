@@ -27,7 +27,9 @@ The Builder canvas is a port of the Deep Network Designer's Agent lab, running o
   - Safety: checks before anything runs. A model that can change things must have a person approving first, and outside text must not reach a model that can act. It also checks that guardrails can't be routed around and that there is a bound on model calls. Blocking findings stop a publish.
   - Timeline: one checkpoint per block. You can edit what a block produced and fork the run from there, using either the design it ran with or the one now on the canvas. Approvals and declines happen here too.
   - Study: datasets of test cases graded by required phrases and a model judge, A/B comparisons against another version or another prompt, and a release gate that refuses to publish a version that scores worse.
-  - Monitor: runs, errors, p50/p99 latency, tokens and cost by day, with alerts and token use per model call.
+  - Evolve: proposes variants of one model's instructions and settings, scores each on a dataset, and ranks them. A person applies the winner, which saves a new version.
+  - Benchmark: five standard suites (grounding, injection resistance, format, safe refusals, everyday helpfulness), scored by version so a change can be seen to help or hurt.
+  - Monitor: runs, errors, p50/p99 latency, tokens and cost by day, with alerts and token use per model call. Time spent waiting for a person's approval is not counted as latency.
 
 ## Inside a department (v2.3)
 
@@ -221,6 +223,11 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.5.0:**
+  - Evolve and Benchmark tabs, as in DNN's Agent lab.
+  - Monitor latency no longer counts time waiting for approval.
+  - 81 tests.
 
 - **2.4.1:**
   - The Builder now matches DNN's Agent lab side by side: a toolbar with New (starting designs), Open, Clear, help and full screen, plus a filled Run button.

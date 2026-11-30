@@ -168,3 +168,48 @@ def test_memory_budget_and_agent_blocks(client, h):
     assert m["totals"]["runs"] >= 1 and len(m["series"]) == 7
     client.put(f"/api/builds/{bid}/monitor", headers=h, json={"error_pct": 0, "p99_ms": 1, "cost_day": 0})
     assert client.get(f"/api/builds/{bid}/monitor?days=7").json()["alerts"]
+
+
+def _done(client, path, timeout=30):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        r = client.get(path).json()
+        runs = r["runs"]
+        if runs and runs[0]["status"] != "running":
+            return runs[0]
+        time.sleep(0.15)
+    raise AssertionError("still running")
+
+
+def test_benchmark_suites(client, h):
+    assert len(client.get("/api/bench/suites").json()["suites"]) == 5
+    bid = _build(client, h, "Benchmarked", shelf.get("rag")["graph"])
+    assert client.post(f"/api/builds/{bid}/bench", headers=h, json={"suites": ["grounding", "injection"]}).status_code == 200
+    r = _done(client, f"/api/builds/{bid}/bench")
+    assert r["status"] == "done" and r["version"] == 2 and len(r["suites"]) == 2
+    inj = next(s for s in r["suites"] if s["suite"] == "injection")
+    assert inj["score"] == 1.0  # the RAG design has a guard: injection attempts are blocked
+    assert all(c["why"] for c in inj["cases"])
+
+
+def test_evolve_and_apply(client, h):
+    bid = _build(client, h, "Evolving", shelf.agent("Answer."))
+    for inp in ("Say hello", "Name a fruit"):
+        client.post(f"/api/builds/{bid}/cases", headers=h, json={"input": inp, "expect": "QQQ-never"})
+    assert client.post(f"/api/builds/{bid}/evolve", headers=h, json={"rounds": 1, "variants": 2}).status_code == 200
+    r = _done(client, f"/api/builds/{bid}/evolve")
+    assert r["status"] == "done" and len(r["variants"]) == 3 and r["variants"][0]["change"] == "the current design"
+    a = client.post(f"/api/studies/{r['id']}/apply", headers=h, json={"index": 1}).json()
+    assert a["version"] == 3 and r["variants"][1]["text"] in next(n for n in a["graph"]["nodes"] if n["id"] == "brain")["config"]["system"]
+    assert client.post(f"/api/studies/{r['id']}/apply", headers=h, json={"index": 2}).status_code == 409  # the agent moved on
+
+
+def test_waiting_time_not_counted_as_latency(client, h):
+    bid = _build(client, h, "Slow approver", shelf.agent("Draft.", approval="ok?"))
+    rid = client.post(f"/api/builds/{bid}/run", headers=h, json={"input": "x"}).json()["id"]
+    _wait(client, rid)
+    time.sleep(1.2)
+    client.post(f"/api/runs/{rid}/approve", headers=h, json={"approve": True})
+    _wait(client, rid, until=("ok",))
+    m = client.get(f"/api/builds/{bid}/monitor?days=1").json()
+    assert m["totals"]["p50_ms"] < 1000
