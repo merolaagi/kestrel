@@ -2,6 +2,22 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Linux sandbox block (v2.9)
+
+The **Linux sandbox** block (Builder palette, "hands") gives an agent run its own throwaway Linux machine on the computer of the person running it, through Kestrel Desktop.
+
+- **Tools:** `sandbox_run` (shell), `sandbox_python`, `sandbox_write`, `sandbox_read` and `sandbox_files`. The run's files are in `/work`.
+- **Lifetime:** one machine per run. It starts on the first sandbox step and is removed when the run ends, or after 15 idle minutes. A run waiting for an approval keeps its machine. The run's folder stays on the computer (the last 20 runs are kept).
+- **Runtimes:** on a Mac with Apple's `container` tool (macOS 26) each machine is its own small virtual machine. Docker, OrbStack, Colima and Podman also work.
+- **Settings:**
+  - Image (default `python:3.12-slim`), time limit per step, CPUs and memory.
+  - Shared folders: named folders the person shared in the app's Sandbox tab, mounted read-only at `/mnt/<name>`. The server can't name any other path.
+  - Network, either **none** (the default) or **only the allowed sites**:
+    - None: Docker-style runtimes cut the network completely. Apple's runtime has no such switch, so Kestrel turns DNS off and refuses web requests through its proxy.
+    - Allowed sites: HTTP(S) goes through a filtering proxy in the app, so programs that ignore proxy settings aren't covered. This mode counts as changing things, so publishing needs a Human approval.
+- **Sandbox tab:** in Kestrel Desktop (⌘⇧X). It shows runtime status (with a Start button for Apple's runtime), shared folders, machines running now, and a live log of every command, its output and each allowed or refused site.
+- **Export:** includes a Docker version (`--network none`).
+
 ## Kestrel Desktop and the Test browser block (v2.8)
 
 `desktop/` is a Mac app (Electron) that opens your Kestrel server in its own window, with a **test browser** beside it that agents can drive. See `desktop/README.md` for build and install.
@@ -272,6 +288,13 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.9.0:**
+  - Linux sandbox block: a throwaway machine per run on the runner's computer (Apple container, Docker, OrbStack, Colima or Podman).
+  - Read-only shared folders, network none or an allowlist proxy.
+  - Sandbox tab in Kestrel Desktop.
+  - Docker export.
+  - 96 tests, plus an end-to-end run with Docker.
 
 - **2.8.0:**
   - Kestrel Desktop, a Mac app (Electron) with a test browser.

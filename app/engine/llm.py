@@ -120,13 +120,20 @@ async def _anthropic(mp, system, messages, tools, temperature, max_tokens) -> Re
 
 
 # ------------------------------------------------------------------ simulated model (demo and tests)
+def _tick(text: str):
+    m = re.search(r"`([^`]+)`", text or "")
+    return m.group(1) if m else None
+
+
 SIM_TOOL_HINTS = {"web_search": ("search", "look up", "find", "latest", "news"),
                   "web_fetch": ("http://", "https://", "page", "url"),
                   "knowledge_search": ("policy", "document", "docs", "handbook", "knowledge", "our "),
                   "run_python": ("calculate", "compute", "python", "sum", "average", "plot"),
                   "http_request": ("api", "endpoint", "call "),
                   "call_agent": ("delegate", "ask the", "sub-agent"),
-                  "browser_open": ("open ", "browse", "website", "test the", "check the site", "http")}
+                  "browser_open": ("open ", "browse", "website", "test the", "check the site", "http"),
+                  "sandbox_python": ("in python", "python program", "python script"),
+                  "sandbox_run": ("run ", "shell", "command", "install", "`")}
 
 
 async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Reply:
@@ -143,7 +150,9 @@ async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Re
                 props = list((t["parameters"].get("properties") or {}).keys())
                 arg = {props[0]: (re.search(r"https?://\S+", last_user).group(0) if t["name"] in ("web_fetch", "browser_open") and
                                   re.search(r"https?://\S+", last_user) else
-                                  "print(2+2)" if t["name"] == "run_python" else last_user[:200])} if props else {}
+                                  "print(2+2)" if t["name"] == "run_python" else
+                                  (_tick(last_user) or ("print(2+2)" if t["name"] == "sandbox_python" else "uname -a"))
+                                  if t["name"] in ("sandbox_run", "sandbox_python") else last_user[:200])} if props else {}
                 return Reply(tool_calls=[{"id": "sim_" + uuid.uuid4().hex[:8], "name": t["name"], "arguments": arg}],
                              input_tokens=P.est_tokens(system + last_user), output_tokens=12)
     if "reply with exactly PASS" in system and "Draft answer:" in last_user:

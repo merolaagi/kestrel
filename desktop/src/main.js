@@ -10,11 +10,12 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const ops = require('./ops');
+const sandbox = require('./sandbox');
 
 const DEFAULT_SERVER = process.env.KESTREL_SERVER || 'https://kestrel.fueldeskpro.com';
 const CFG_FILE = () => path.join(app.getPath('userData'), 'config.json');
-let cfg = { server: '', paneWidth: 0.42 };
-let win = null, appView = null, barView = null, pageView = null, tray = null;
+let cfg = { server: '', paneWidth: 0.42, folders: [] };
+let win = null, appView = null, barView = null, pageView = null, sbView = null, tray = null, tab = 'browser';
 let paneOpen = false, status = { connected: false, user: '' }, setupMode = false;
 
 function loadCfg() { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE(), 'utf8')) }; } catch { /* first run */ } if (process.env.KESTREL_SERVER) cfg.server = process.env.KESTREL_SERVER; }
@@ -30,18 +31,19 @@ function layout() {
   const [w, h] = win.getContentSize();
   const pw = paneOpen && !setupMode ? Math.max(360, Math.round(w * cfg.paneWidth)) : 0, bar = 44;
   appView.setBounds({ x: 0, y: 0, width: w - pw, height: h });
-  barView.setBounds(pw ? { x: w - pw, y: 0, width: pw, height: bar } : { x: 0, y: 0, width: 0, height: 0 });
-  pageView.setBounds(pw ? { x: w - pw, y: bar, width: pw, height: h - bar } : { x: 0, y: 0, width: 0, height: 0 });
-  barView.setVisible(!!pw); pageView.setVisible(!!pw);
+  const none = { x: 0, y: 0, width: 0, height: 0 }, body = { x: w - pw, y: bar, width: pw, height: h - bar };
+  barView.setBounds(pw ? { x: w - pw, y: 0, width: pw, height: bar } : none);
+  pageView.setBounds(pw && tab === 'browser' ? body : none); sbView.setBounds(pw && tab === 'sandbox' ? body : none);
+  barView.setVisible(!!pw); pageView.setVisible(!!pw && tab === 'browser'); sbView.setVisible(!!pw && tab === 'sandbox');
 }
 
-function setPane(open) {
-  paneOpen = open; layout(); buildMenu();
-  if (barView) barView.webContents.send('pane', { open, ...pageState() });
+function setPane(open, which) {
+  paneOpen = open; if (which) tab = which; layout(); buildMenu();
+  if (barView) barView.webContents.send('pane', { open, tab, ...pageState() });
 }
 function pageState() {
   const wc = pageView && pageView.webContents;
-  return wc ? { url: wc.getURL(), title: wc.getTitle(), back: wc.navigationHistory.canGoBack(), forward: wc.navigationHistory.canGoForward(), loading: wc.isLoading() } : {};
+  return wc ? { tab, url: wc.getURL(), title: wc.getTitle(), back: wc.navigationHistory.canGoBack(), forward: wc.navigationHistory.canGoForward(), loading: wc.isLoading() } : {};
 }
 
 function createWindow() {
@@ -55,7 +57,10 @@ function createWindow() {
   // the test browser toolbar (local page) and the test browser itself (its own cookies, no preload)
   barView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'toolbar-preload.js'), contextIsolation: true, sandbox: true } });
   pageView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:kestrel-test-browser' } });
-  for (const v of [appView, barView, pageView]) win.contentView.addChildView(v);
+  sbView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'sandbox-preload.js'), contextIsolation: true, sandbox: true } });
+  for (const v of [appView, barView, pageView, sbView]) win.contentView.addChildView(v);
+  sbView.webContents.loadFile(path.join(__dirname, 'sandbox.html'));
+  sandbox.on(ev => { if (sbView && !sbView.webContents.isDestroyed()) sbView.webContents.send('sb:event', ev); });
   barView.webContents.loadFile(path.join(__dirname, 'toolbar.html'));
   pageView.webContents.loadURL('about:blank');
   guardApp(appView.webContents); guardPage(pageView.webContents);
@@ -112,7 +117,13 @@ const fromApp = e => e.sender === appView.webContents && e.senderFrame && e.send
 ipcMain.handle('kd:info', e => fromApp(e) ? { name: os.hostname().replace(/\.local$/, ''), version: app.getVersion(), platform: `${process.platform}-${process.arch}` } : null);
 ipcMain.handle('kd:run', async (e, op, args) => {
   if (!fromApp(e)) return { ok: false, text: 'Refused' };
-  if (!paneOpen) setPane(true);
+  if (String(op).startsWith('sandbox_')) {
+    if (op !== 'sandbox_close' && (!paneOpen || tab !== 'sandbox')) setPane(true, 'sandbox');
+    const r = await sandbox.run(op, args || {});
+    sbView.webContents.send('sb:status', sandbox.status());
+    return r;
+  }
+  if (!paneOpen || tab !== 'browser') setPane(true, 'browser');
   const r = await ops.run(pageView.webContents, op, args || {});
   barView.webContents.send('agent', { op, at: Date.now() });
   return r;
@@ -137,9 +148,27 @@ ipcMain.on('bar:cmd', (e, cmd, arg) => {
   else if (cmd === 'go' && arg) { const url = /^[a-z]+:\/\//i.test(arg) ? arg : (/^[\w-]+(\.[\w-]+)+|^localhost/.test(arg) ? 'https://' + arg : 'https://duckduckgo.com/?q=' + encodeURIComponent(arg)); if (/^https?:/.test(url)) wc.loadURL(url).catch(() => {}); }
   else if (cmd === 'devtools') wc.openDevTools({ mode: 'detach' });
   else if (cmd === 'close') setPane(false);
+  else if (cmd === 'tab' && ['browser', 'sandbox'].includes(arg)) setPane(true, arg);
   else if (cmd === 'clear') session.fromPartition('persist:kestrel-test-browser').clearStorageData().then(() => notify({ title: 'Test browser cleared', body: 'Cookies and sign-ins in the test browser were removed.' }));
 });
 ipcMain.handle('bar:state', () => ({ open: paneOpen, ...pageState() }));
+// the Sandbox tab
+const fromSb = e => sbView && e.sender === sbView.webContents;
+ipcMain.handle('sb:status', e => fromSb(e) ? sandbox.status() : null);
+ipcMain.handle('sb:detect', e => fromSb(e) ? sandbox.detect() : null);
+ipcMain.handle('sb:start', e => fromSb(e) ? sandbox.startApple() : null);
+ipcMain.handle('sb:share', async e => {
+  if (!fromSb(e)) return null;
+  const r = await dialog.showOpenDialog(win, { title: 'Share a folder with sandboxes (read-only)', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return sandbox.status();
+  const p = r.filePaths[0]; let name = path.basename(p).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'folder';
+  for (let i = 2; cfg.folders.some(f => f.name === name); i++) name = name.replace(/-\d+$/, '') + '-' + i;
+  if (!cfg.folders.some(f => f.path === p)) { cfg.folders.push({ name, path: p }); saveCfg(); }
+  return sandbox.status();
+});
+ipcMain.handle('sb:unshare', (e, name) => { if (!fromSb(e)) return null; cfg.folders = cfg.folders.filter(f => f.name !== name); saveCfg(); return sandbox.status(); });
+ipcMain.handle('sb:open', (e, dir) => { if (fromSb(e) && dir && dir.startsWith(path.join(app.getPath('userData'), 'sandbox'))) shell.openPath(dir); });
+ipcMain.handle('sb:stop', (e, run) => fromSb(e) ? sandbox.close(String(run)).then(() => sandbox.status()) : null);
 
 function relaunchApp() { appView.webContents.loadURL('about:blank'); appView.webContents.session.clearCache().finally(() => { setupMode = false; openServer(); }); }
 
@@ -156,7 +185,8 @@ function buildMenu() {
     { label: 'File', submenu: [...(isMac ? [] : [{ label: 'Change server…', click: changeServer }]), { role: isMac ? 'close' : 'quit' }] },
     { role: 'editMenu' },
     { label: 'View', submenu: [
-      { label: paneOpen ? 'Hide the test browser' : 'Show the test browser', accelerator: 'CmdOrCtrl+Shift+B', click: () => setPane(!paneOpen) },
+      { label: paneOpen ? 'Hide the side pane' : 'Show the test browser', accelerator: 'CmdOrCtrl+Shift+B', click: () => setPane(!paneOpen, 'browser') },
+      { label: 'Show the sandbox', accelerator: 'CmdOrCtrl+Shift+X', click: () => setPane(true, 'sandbox') },
       { label: 'Reload Kestrel', accelerator: 'CmdOrCtrl+R', click: () => appView.webContents.reload() },
       { type: 'separator' },
       { label: 'Developer tools: Kestrel', accelerator: 'Alt+CmdOrCtrl+I', click: () => appView.webContents.openDevTools({ mode: 'detach' }) },
@@ -184,11 +214,15 @@ function updateTray() {
 
 app.whenReady().then(() => {
   loadCfg();
+  sandbox.init({ root: path.join(app.getPath('userData'), 'sandbox'), folders: () => cfg.folders.filter(f => fs.existsSync(f.path)) });
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(nativeImage.createFromPath(path.join(__dirname, 'icon.png')));
   createWindow();
   const ti = nativeImage.createFromPath(path.join(__dirname, 'trayTemplate.png')); ti.setTemplateImage(true);
   tray = new Tray(ti); tray.on('click', () => { win.show(); win.focus(); }); updateTray();
   app.on('activate', () => { if (win) win.show(); });
 });
-app.on('before-quit', () => { app.isQuitting = true; });
+app.on('before-quit', e => {
+  app.isQuitting = true;
+  if (!app.sandboxClosed) { e.preventDefault(); app.sandboxClosed = true; sandbox.closeAll().finally(() => app.quit()); }
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

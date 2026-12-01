@@ -8,3 +8,9 @@ input:focus{border-color:#e2c58c;box-shadow:0 0 0 3px #f7e9cc}
 .menu{position:absolute;right:8px;top:40px;background:#fff;border:1px solid #e6e6e3;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.1);padding:4px;z-index:9}
 .menu button{display:block;width:auto;height:auto;font-size:13px;padding:7px 10px;text-align:left;white-space:nowrap}
 .bar{-webkit-app-region:drag}.bar button,.bar input,.menu{-webkit-app-region:no-drag}
+
+#nav{display:flex;align-items:center;gap:4px;flex:1;min-width:0}#nav[hidden],.sbtitle[hidden]{display:none}
+.tabs{display:flex;gap:2px;margin-right:6px;-webkit-app-region:no-drag}
+.tab{width:auto;height:26px;padding:0 9px;font-size:12.5px;border-radius:6px;color:#6e6e6e}
+.tab.on{background:#f7e9cc;color:#7a520a;font-weight:600}
+.sbtitle{flex:1;color:#6e6e6e;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

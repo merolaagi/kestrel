@@ -17,6 +17,7 @@ async function post(body) {
 
 async function handle(job) {
   if (job.kind === 'notify') { D.notify({ title: job.title, body: job.body, go: job.go }); return; }
+  if (job.noreply) { D.run(job.op, job.args || {}).catch(() => {}); return; }
   let res;
   try { res = await D.run(job.op, job.args || {}); } catch (e) { res = { ok: false, text: String(e && e.message || e) }; }
   try { await post({ id: job.id, ok: res.ok !== false, text: String(res.text || '').slice(0, 190000), image: res.image || '', url: res.url || '', title: res.title || '' }); }

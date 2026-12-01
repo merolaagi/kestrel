@@ -28,4 +28,12 @@ The first launch asks for the server address (default `https://kestrel.fueldeskp
 
 **Sharing with other people:** sign and notarize the app with an Apple Developer ID. Set `mac.identity` to your certificate and turn `hardenedRuntime` back on with the entitlements in `build/`.
 
-**Next:** a local sandbox (a throwaway Linux VM) for agents' code and shell steps, using the same desktop link.
+## Sandbox
+
+The Sandbox tab (⌘⇧X) runs the **Linux sandbox** block's steps: one throwaway machine per agent run, removed when the run ends.
+
+- **Runtime:** install Apple's `container` tool (macOS 26, Apple silicon: github.com/apple/container/releases), or Docker Desktop, OrbStack or Colima. The app finds it in `/usr/local/bin`, `/opt/homebrew/bin` or OrbStack's folder.
+  - With Apple's tool, press **Start it** the first time. The first start downloads a Linux kernel.
+- **Shared folders:** share them in the tab. They're mounted read-only at `/mnt/<name>`, and blocks refer to them by name.
+- **Run folders:** each run's files are kept under `~/Library/Application Support/Kestrel/sandbox/<run>`. The Files button opens them, and the last 20 runs are kept.
+- **Network "only the allowed sites":** uses a proxy inside the app, which listens on a random port and needs a per-run password.

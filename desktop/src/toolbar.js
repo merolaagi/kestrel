@@ -3,10 +3,12 @@ const $ = id => document.getElementById(id);
 let typing = false, agentT = 0;
 function show(s) {
   if (!s) return;
+  if (s.tab) { const sb = s.tab === 'sandbox'; $('nav').hidden = sb; $('sbTitle').hidden = !sb; $('tBrowser').classList.toggle('on', !sb); $('tSandbox').classList.toggle('on', sb); }
   $('back').disabled = !s.back; $('fwd').disabled = !s.forward; $('reload').textContent = s.loading ? '✕' : '↻';
   if (!typing && s.url !== undefined) $('url').value = s.url === 'about:blank' ? '' : s.url;
 }
 $('back').onclick = () => bar.cmd('back'); $('fwd').onclick = () => bar.cmd('forward'); $('reload').onclick = () => bar.cmd('reload');
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => bar.cmd('tab', b.dataset.tab));
 $('close').onclick = () => bar.cmd('close');
 $('more').onclick = () => { $('menu').hidden = !$('menu').hidden; };
 document.querySelectorAll('#menu [data-c]').forEach(b => b.onclick = () => { $('menu').hidden = true; bar.cmd(b.dataset.c); });

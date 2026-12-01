@@ -23,7 +23,7 @@ from . import tools
 from .runner import BLOCKS, INJECTION, PII, TOOL_OF, GraphError, Paused
 
 CONFIG_TYPES = {"prompt", "context", "summarizer", "long_mem", "loop"}
-TOOL_TYPES = {"web_search", "web_fetch", "http", "python", "knowledge", "sub_agent", "agent", "mcp", "browser"}
+TOOL_TYPES = {"web_search", "web_fetch", "http", "python", "knowledge", "sub_agent", "agent", "mcp", "browser", "sandbox"}
 MAX_VISITS = 200
 DEFAULT_BUDGET = 25
 

@@ -102,6 +102,16 @@ def browser(action, url=None, element=None, text=None, submit=False):
       "parameters": {"type": "object", "properties": {"action": {"type": "string"}, "url": {"type": "string"}, "element": {"type": "integer"},
                                                       "text": {"type": "string"}, "submit": {"type": "boolean"}}, "required": ["action"]}})
 
+SANDBOX_CODE = ("""def sandbox(command, image="python:3.12-slim"):
+    \"\"\"The Sandbox block, outside Kestrel: a throwaway container with no network, files in ./work (needs Docker).\"\"\"
+    import os, subprocess
+    os.makedirs("work", exist_ok=True)
+    r = subprocess.run(["docker", "run", "--rm", "--network", "none", "-v", os.path.abspath("work") + ":/work", "-w", "/work",
+                        image, "sh", "-c", command], capture_output=True, text=True, timeout=600)
+    return f"exit code {r.returncode}\\n{r.stdout[-20000:]}\\n{r.stderr[-5000:]}"
+""", {"name": "sandbox", "description": "Run a shell command in a throwaway Linux container (files in /work, no network).",
+      "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}})
+
 TOOLS_CODE = {
     "web_search": ('''def web_search(query, count=6):
     """DuckDuckGo's HTML results: titles and links."""
@@ -224,6 +234,9 @@ def generate(graph: dict, target: str = "python", name: str = "Agent", desc: str
                 elif a["type"] == "browser":
                     tool_defs["browser"] = BROWSER_CODE
                     names.append("browser")
+                elif a["type"] == "sandbox":
+                    tool_defs["sandbox"] = SANDBOX_CODE
+                    names.append("sandbox")
                 elif a["type"] == "mcp":
                     helpers.append(f"# MCP server {(a.get('config') or {}).get('url')!r}: connect it with the mcp package (pip install mcp).")
             system = c.get("system") or ""

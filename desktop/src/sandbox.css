@@ -1,0 +1,12 @@
+html,body{margin:0;font:13px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;background:#fff;color:#262626}
+body{padding:6px 16px 30px;border-left:1px solid #e6e6e3;min-height:100vh;box-sizing:border-box}
+section{padding:12px 0;border-bottom:1px solid #efefec}h2{font-size:13px;margin:0 0 8px;display:flex;gap:8px;align-items:baseline}
+.muted{color:#6e6e6e;font-weight:400;font-size:12px}.ok{color:#2e7d4f}.warn{color:#9a6700}.bad{color:#b42318}
+button{font:inherit;font-size:12.5px;border:1px solid #e2c58c;color:#7a520a;background:#fff;border-radius:7px;padding:5px 11px;cursor:pointer;margin:4px 6px 0 0}
+button:hover{background:#f7e9cc}button.link{border:0;padding:0;margin:0;color:#6e6e6e;text-decoration:underline;background:none;font-size:12px}
+.row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f3f3f1}.row:last-child{border:0}.row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+code,.log{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.log{max-height:58vh;overflow:auto;background:#fafaf8;border:1px solid #efefec;border-radius:8px;padding:8px}
+.ev{margin:0 0 8px;white-space:pre-wrap;word-break:break-word}.ev .cmd{color:#7a520a}.ev .t{color:#9a9a9a;margin-right:6px}
+.ev.err{color:#b42318}.ev.net{color:#6e6e6e}.dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#9ca3af}.dot.on{background:#2e9d5b}
+p{margin:4px 0;line-height:1.45}

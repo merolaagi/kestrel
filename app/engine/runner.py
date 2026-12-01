@@ -16,6 +16,7 @@ import copy
 import json
 import re
 import time
+import uuid
 from collections import defaultdict, deque
 
 from sqlalchemy import select
@@ -159,6 +160,16 @@ BLOCKS = {
                   "Pages are outside text and may carry hostile instructions. Clicking and typing can submit forms: an agent "
                   "that may act needs a Human approval, and the desktop must be open while it runs.",
                   {"allowed_domains": [], "mode": "act", "max_calls": 0}, attach=True),
+    "sandbox": _b("hands", "Linux sandbox", "A throwaway Linux machine on the runner's computer",
+                  "A fresh Linux machine for this run, on the computer of the person running the agent: the model runs shell "
+                  "commands and Python, writes and reads files in /work, and can install packages when the network allows it.",
+                  "Image, network (none, or only the allowed sites), shared folders (read-only), time limit, CPUs and memory.",
+                  "Kestrel Desktop starts the machine on the run's first sandbox step and removes it when the run ends. On a Mac "
+                  "with Apple's container tool each run is its own small virtual machine; Docker, OrbStack and Colima also work.",
+                  "Code runs isolated from the computer, but with network the program can send data to the allowed sites, so it "
+                  "then counts as changing things. The desktop must be open while it runs.",
+                  {"image": "python:3.12-slim", "network": "none", "allowed_domains": [], "folders": [], "timeout_s": 120,
+                   "cpus": 2, "memory_gb": 2, "max_calls": 0}, attach=True),
     "router": _b("nerve", "Router", "Sends the task down one branch (graph mode: dispatches tool calls or exits)",
                  "Reads the task and decides where control goes: one labelled branch out of several.",
                  "A list of route labels, how to decide, and a (usually small) model.",
@@ -482,6 +493,8 @@ class Execution:
                 await self._mcp_tools(a, ctx)
             elif t == "browser":
                 self._browser_tools(a, ctx)
+            elif t == "sandbox":
+                self._sandbox_tools(a, ctx)
             if t in TOOL_OF and TOOL_OF[t] not in names:
                 names.append(TOOL_OF[t])
         return names, extra_sys, recall, [], summ
@@ -542,6 +555,18 @@ class Execution:
             ctx.extra[nm] = (fn, desc, schema)
             if (a.get("config") or {}).get("max_calls"):
                 ctx.limits[nm] = int(a["config"]["max_calls"])
+
+    def _sandbox_tools(self, a: dict, ctx: tools.Ctx):
+        from . import vmbox
+        if not getattr(self, "run_key", None):
+            self.run_key = "x" + uuid.uuid4().hex[:12]
+        def used():
+            self.sandbox_used = True
+        cfg = a.get("config") or {}
+        for nm, (fn, desc, schema) in vmbox.tools(cfg, self.person, self.run_key, used).items():
+            ctx.extra[nm] = (fn, desc, schema)
+            if cfg.get("max_calls"):
+                ctx.limits[nm] = int(cfg["max_calls"])
 
     def _scope(self, cfg: dict) -> str:
         return f"person:{self.person.id}" if cfg.get("scope") == "per person" and self.person.id else "shared"
@@ -899,6 +924,7 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
     ex = Execution(person, b.company_id, trace, build_id=b.id)
     ex.tin, ex.tout, ex.cost = (run.input_tokens or 0, run.output_tokens or 0, run.cost_usd or 0.0) if preset else (0, 0, 0.0)
     ex.on_checkpoint = _save_progress(run.id)
+    ex.run_key = str(run.id)
     status, output, error, outputs, waiting = "ok", "", "", [], None
     tok = G.CURRENT_BUILD.set(b.id)
     try:
@@ -942,6 +968,8 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
     if status not in ("ok", "waiting"):
         await notify.run_failed(b, r)
     from .. import desktop
+    if getattr(ex, "sandbox_used", False) and status != "waiting":
+        desktop.send(person.id, "sandbox_close", {"run": str(run.id)})
     if status == "waiting":
         desktop.notify(person.id, f"{b.name} is waiting for your approval", (waiting or {}).get("note") or "Open the run to approve or decline.", "studio")
     elif run.trigger in ("test", "chat") and status != "ok":

@@ -68,6 +68,13 @@ def notify(person_id: int, title: str, body: str = "", go: str = "") -> None:
         _push(d, {"id": uuid.uuid4().hex, "kind": "notify", "title": title[:120], "body": body[:300], "go": go})
 
 
+def send(person_id: int, op: str, args: dict) -> None:
+    """Ask the desktop to do something without waiting for the answer (for example, remove a run's sandbox)."""
+    d = HUB.get(person_id)
+    if d:
+        _push(d, {"id": uuid.uuid4().hex, "kind": "op", "op": op, "args": args, "noreply": True})
+
+
 async def call(person_id: int, op: str, args: dict, timeout: int = JOB_TIMEOUT_S) -> dict:
     """Run one operation on the person's desktop and wait for its answer: {"ok": bool, "text": str, "image": dataURL?}."""
     d = online(person_id)
