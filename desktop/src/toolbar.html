@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<link rel="stylesheet" href="toolbar.css"></head>
+<body><div class="bar">
+  <button id="back" title="Back" aria-label="Back">‹</button><button id="fwd" title="Forward" aria-label="Forward">›</button>
+  <button id="reload" title="Reload" aria-label="Reload">↻</button>
+  <form id="f"><input id="url" spellcheck="false" placeholder="Test browser: type an address" aria-label="Address"></form>
+  <span id="agent" class="agent" hidden>agent</span>
+  <button id="more" title="More" aria-label="More">⋯</button><button id="close" title="Hide the test browser (⌘⇧B)" aria-label="Hide">✕</button>
+  <div id="menu" class="menu" hidden><button data-c="devtools">Developer tools</button><button data-c="clear">Clear its cookies and sign-ins</button></div>
+</div><script src="toolbar.js"></script></body></html>

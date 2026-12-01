@@ -2,6 +2,19 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Kestrel Desktop and the Test browser block (v2.8)
+
+`desktop/` is a Mac app (Electron) that opens your Kestrel server in its own window, with a **test browser** beside it that agents can drive. See `desktop/README.md` for build and install.
+
+- **Test browser block** (Builder palette, "hands"):
+  - The model can open pages, read them (visible text plus numbered links, buttons and fields), click, type, scroll, go back and take screenshots.
+  - Allowed sites limit every page it reaches. Private addresses (localhost, 192.168.x, .local) must be named to be tested.
+  - "Look, click and type" counts as changing things, so publishing needs a Human approval. "Only look" doesn't.
+  - Works in flow and graph mode. The Python and LangGraph exports include a Playwright version.
+- **Desktop link:** the person running the agent must have Kestrel Desktop open. The server queues the step, and their desktop does it and posts back text and a screenshot. Screenshots are kept in `data/shots/` and shown in Physiology, Timeline and run traces.
+- **Notifications:** a run waiting for approval, or a failed test run, notifies the desktop of the person who started it.
+- **Status:** a "Desktop connected" chip in the header, `GET /api/desktop/status`.
+
 ## Drill-down: every number opens (v2.7)
 
 Every name, number, chart point and table row opens what is behind it in a side panel.
@@ -259,6 +272,12 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.8.0:**
+  - Kestrel Desktop, a Mac app (Electron) with a test browser.
+  - The Test browser block and the desktop link (long-poll jobs, results, screenshots, notifications).
+  - Playwright export of browser steps.
+  - 95 tests, plus an end-to-end run in Electron.
 
 - **2.7.0:**
   - Drill-down everywhere: a side panel that opens any number, row or chart point and narrows step by step.

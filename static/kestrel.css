@@ -369,3 +369,15 @@ svg.ink-pick{cursor:pointer}svg.ink-pick:focus-visible{outline:2px solid var(--s
 .drill-chart{border:1px solid var(--line,#e6e6e3);border-radius:8px;padding:6px}
 .clickrow{cursor:pointer}.clickrow:hover>td{background:var(--sel-bg,#f7e9cc)}
 tr.filt>td{background:var(--sel-bg,#f7e9cc);font-weight:600}
+
+/* v2.8 desktop: screenshots and status */
+.al-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:6px 0 12px}
+.al-shots a{display:block;border:1px solid var(--line,#e6e6e3);border-radius:6px;overflow:hidden;color:inherit;text-decoration:none;font-size:12px}
+.al-shots img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top}
+.al-shots span{display:block;padding:4px 6px;color:var(--muted,#6e6e6e)}
+.run-shot{display:block;max-width:420px;width:100%;border:1px solid var(--line,#e6e6e3);border-radius:6px;margin:6px 0}
+.desk-chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted,#6e6e6e)}
+.desk-chip i{width:8px;height:8px;border-radius:50%;background:#9ca3af}.desk-chip.on i{background:#2e9d5b}
+/* inside Kestrel Desktop on a Mac: room for the window buttons, and the header drags the window */
+.in-desktop-mac .ink-header{padding-left:84px;-webkit-app-region:drag}
+.in-desktop-mac .ink-header :is(button,select,input,a,.ink-search,#deskChip){-webkit-app-region:no-drag}

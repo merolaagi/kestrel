@@ -1,0 +1,10 @@
+html,body{margin:0;height:100%;font:13px -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;background:#f6f6f4;color:#262626;overflow:hidden}
+.bar{display:flex;align-items:center;gap:4px;height:44px;padding:0 8px;border-left:1px solid #e6e6e3;border-bottom:1px solid #e6e6e3;box-sizing:border-box;position:relative}
+button{border:0;background:transparent;width:28px;height:28px;border-radius:6px;font-size:17px;color:#6e6e6e;cursor:pointer}
+button:hover:not(:disabled){background:#ececea;color:#262626}button:disabled{opacity:.35;cursor:default}
+form{flex:1;display:flex}input{flex:1;height:28px;border:1px solid #e6e6e3;border-radius:7px;padding:0 10px;font:inherit;background:#fff;color:#262626;outline:none}
+input:focus{border-color:#e2c58c;box-shadow:0 0 0 3px #f7e9cc}
+.agent{font-size:11px;color:#7a520a;background:#f7e9cc;border:1px solid #e2c58c;border-radius:10px;padding:2px 8px}
+.menu{position:absolute;right:8px;top:40px;background:#fff;border:1px solid #e6e6e3;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.1);padding:4px;z-index:9}
+.menu button{display:block;width:auto;height:auto;font-size:13px;padding:7px 10px;text-align:left;white-space:nowrap}
+.bar{-webkit-app-region:drag}.bar button,.bar input,.menu{-webkit-app-region:no-drag}

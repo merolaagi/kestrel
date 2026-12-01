@@ -68,6 +68,40 @@ def agent_loop(model, system, task, tools, impl, max_steps=6, temperature=0.3, m
     return ask(model, system + "\\nYou have used all your tool calls. Answer now.", json.dumps(messages)[-12000:])
 '''
 
+BROWSER_CODE = ("""_page = None
+
+
+def browser(action, url=None, element=None, text=None, submit=False):
+    \"\"\"The Test browser block, outside Kestrel: Playwright drives Chromium (pip install playwright; playwright install chromium).\"\"\"
+    global _page
+    from playwright.sync_api import sync_playwright
+    if _page is None:
+        _page = sync_playwright().start().chromium.launch(headless=False).new_page()
+    if action == "open":
+        _page.goto(url)
+    elif action == "back":
+        _page.go_back()
+    elif action == "scroll":
+        _page.mouse.wheel(0, 800)
+    elif action in ("click", "type"):
+        el = _page.locator("a,button,input,select,textarea,[role=button]").nth(int(element) - 1)
+        if action == "click":
+            el.click()
+        else:
+            el.fill(text or "")
+            if submit:
+                el.press("Enter")
+    elif action == "screenshot":
+        _page.screenshot(path="screenshot.png")
+        return "saved screenshot.png"
+    items = _page.locator("a,button,input,select,textarea,[role=button]")
+    listed = [f"[{i + 1}] {items.nth(i).evaluate('e => e.tagName.toLowerCase()')} {items.nth(i).inner_text()[:60]!r}" for i in range(min(items.count(), 80))]
+    return _page.title() + "\\n" + _page.url + "\\n\\n" + _page.inner_text("body")[:6000] + "\\n\\n" + "\\n".join(listed)
+""", {"name": "browser", "description": "Use a real browser: action is open, read, click, type, scroll, back or screenshot; "
+      "click and type take the element number from the last page listing.",
+      "parameters": {"type": "object", "properties": {"action": {"type": "string"}, "url": {"type": "string"}, "element": {"type": "integer"},
+                                                      "text": {"type": "string"}, "submit": {"type": "boolean"}}, "required": ["action"]}})
+
 TOOLS_CODE = {
     "web_search": ('''def web_search(query, count=6):
     """DuckDuckGo's HTML results: titles and links."""
@@ -187,6 +221,9 @@ def generate(graph: dict, target: str = "python", name: str = "Agent", desc: str
     return "This agent runs inside Kestrel."
 ''', {"name": k, "description": (a.get("config") or {}).get("description") or "Hand a task to a specialist agent.",
       "parameters": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]}})
+                elif a["type"] == "browser":
+                    tool_defs["browser"] = BROWSER_CODE
+                    names.append("browser")
                 elif a["type"] == "mcp":
                     helpers.append(f"# MCP server {(a.get('config') or {}).get('url')!r}: connect it with the mcp package (pip install mcp).")
             system = c.get("system") or ""

@@ -10,7 +10,7 @@ from collections import defaultdict
 from .graphrun import CONFIG_TYPES, DEFAULT_BUDGET, TOOL_TYPES, is_config
 from .runner import BLOCKS, CHANGES, TOOL_OF
 
-UNTRUSTED = {"web_search": "web search results", "web_fetch": "web pages", "knowledge": "documents", "mcp": "an MCP server's output", "http": "API responses"}
+UNTRUSTED = {"web_search": "web search results", "web_fetch": "web pages", "knowledge": "documents", "mcp": "an MCP server's output", "browser": "pages in the test browser", "http": "API responses"}
 
 
 def _label(n):
@@ -19,7 +19,7 @@ def _label(n):
 
 def _writes(n):
     c = n.get("config") or {}
-    return (n["type"] == "http" and bool(c.get("allow_writes"))) or (n["type"] == "mcp" and c.get("effects", CHANGES) == CHANGES)
+    return (n["type"] == "http" and bool(c.get("allow_writes"))) or (n["type"] == "mcp" and c.get("effects", CHANGES) == CHANGES) or (n["type"] == "browser" and c.get("mode", "act") == "act")
 
 
 def _parts(graph):
@@ -126,7 +126,7 @@ def fn(nid):
 
 
 def codegen(graph: dict, target: str, name: str, url: str, model: str) -> dict:
-    from .codegen import HEADER, TOOLS_CODE, _http_code
+    from .codegen import BROWSER_CODE, HEADER, TOOLS_CODE, _http_code
     nodes, out, cfg = _parts(graph)
     tools_by_llm = offered(graph)
     tool_defs, blocks = {}, {}
@@ -137,6 +137,9 @@ def codegen(graph: dict, target: str, name: str, url: str, model: str) -> dict:
                 code, schema = _http_code(t.get("config") or {})
                 tool_defs["http_request"] = (code, schema)
                 tname[t["id"]] = "http_request"
+            elif t["type"] == "browser":
+                tool_defs["browser"] = BROWSER_CODE
+                tname[t["id"]] = "browser"
             elif t["type"] in TOOL_OF and TOOL_OF[t["type"]] in TOOLS_CODE:
                 tool_defs[TOOL_OF[t["type"]]] = TOOLS_CODE[TOOL_OF[t["type"]]]
                 tname[t["id"]] = TOOL_OF[t["type"]]

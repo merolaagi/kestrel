@@ -1,0 +1,56 @@
+{
+  "name": "kestrel-desktop",
+  "productName": "Kestrel",
+  "version": "2.8.0",
+  "description": "Kestrel Desktop: your Kestrel server in its own window, with a test browser agents can drive.",
+  "main": "src/main.js",
+  "author": "Merolaagi",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac --arm64",
+    "dist:universal": "electron-builder --mac --universal",
+    "pack": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.merolaagi.kestrel",
+    "productName": "Kestrel",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dir",
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "hardenedRuntime": false,
+      "identity": "-",
+      "extendInfo": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "dmg": {
+      "title": "Kestrel"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    }
+  }
+}

@@ -12,7 +12,7 @@ const SYSC = { senses: '#4F6170', brain: '#4656C9', memory: '#16857E', hands: '#
 const st = () => SA().ST;
 const G = () => st().graph;
 const B = t => st().catalog.blocks[t] || { label: t, system: 'brain', short: '' };
-const CFG = new Set(['prompt', 'context', 'summarizer', 'long_mem', 'loop']), TOOLT = new Set(['web_search', 'web_fetch', 'http', 'python', 'knowledge', 'sub_agent', 'agent', 'mcp']);
+const CFG = new Set(['prompt', 'context', 'summarizer', 'long_mem', 'loop']), TOOLT = new Set(['web_search', 'web_fetch', 'http', 'python', 'knowledge', 'sub_agent', 'agent', 'mcp', 'browser']);
 const GM = () => (G() || {}).mode === 'graph';
 const attaches = n => { if (GM()) return CFG.has(n.type); const a = B(n.type).attach; if (a === 'either') { const outs = G().edges.filter(e => e.from === n.id).map(e => G().nodes.find(x => x.id === e.to)); return outs.length > 0 && outs.every(o => o && o.type === 'llm'); } return !!a; };
 const ICON = { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',
@@ -174,6 +174,7 @@ function summary(n) {
   if (n.type === 'sub_agent') return (c.build_ids || []).length + ' agent(s)';
   if (n.type === 'agent') return E((c.description || '').slice(0, 70)) || (c.build_id ? 'saved agent' : 'ready-made agent');
   if (n.type === 'mcp') return E(c.url || 'no server yet');
+  if (n.type === 'browser') return ((c.mode || 'act') === 'act' ? 'looks, clicks, types' : 'only looks') + ' · ' + E((c.allowed_domains || []).join(', ') || 'any public site');
   if (n.type === 'loop') return `at most ${c.max_calls} model calls`;
   if (n.type === 'critic') return `up to ${c.max_revisions ?? 2} revisions`;
   if (n.type === 'summarizer') return `${c.strategy} past ${tok(c.limit)} tokens`;
@@ -309,6 +310,7 @@ function anatomy(p) {
   if (['web_search', 'web_fetch', 'python'].includes(n.type)) s += calls();
   if (n.type === 'http') s += f('Allowed domains (comma-separated)', `<input data-c="allowed_domains" data-csv value="${E((c.allowed_domains || []).join(', '))}" ${dis}>`) + f('Credential from the vault', `<select data-c="secret" ${dis}><option value="">None</option>${(st().vault || []).map(v => `<option ${v.name === c.secret ? 'selected' : ''}>${E(v.name)}</option>`).join('')}</select>`) + `<div class="fgrid">${f('Header', `<input data-c="auth_header" value="${E(c.auth_header || 'Authorization')}" ${dis}>`)}${f('Prefix', `<input data-c="auth_prefix" value="${E(c.auth_prefix ?? 'Bearer ')}" ${dis}>`)}</div><label class="cb"><input type="checkbox" data-c="allow_writes" data-bool ${c.allow_writes ? 'checked' : ''} ${dis}> Allow POST, PUT, PATCH and DELETE (changes things)</label>` + calls();
   if (n.type === 'sub_agent') s += `<div class="checks">${(st().builds || []).filter(b => b.kind !== 'app' && b.id !== st().build.id).map(b => `<label><input type="checkbox" data-list="build_ids" value="${b.id}" ${(c.build_ids || []).map(String).includes(String(b.id)) ? 'checked' : ''} ${dis}> ${E(b.name)}</label>`).join('') || '<p class="al-muted">No other agents yet.</p>'}</div>` + calls();
+  if (n.type === 'browser') s += `<p class="al-muted small">Runs in the test browser of Kestrel Desktop on the computer of whoever runs the agent. ${K.desktop && K.desktop.on ? 'Kestrel Desktop is connected.' : 'Open Kestrel Desktop to run it.'}</p>` + f('Allowed sites (comma-separated; blank: any public site; add localhost or a .test name to test your own app)', `<input data-c="allowed_domains" data-csv value="${E((c.allowed_domains || []).join(', '))}" placeholder="staging.example.com, localhost" ${dis}>`) + f('What it may do', `<select data-c="mode" ${dis}><option value="act" ${(c.mode || 'act') === 'act' ? 'selected' : ''}>Look, click and type (needs a Human approval to publish)</option><option value="read" ${c.mode === 'read' ? 'selected' : ''}>Only look: open, read, scroll, screenshots</option></select>`) + calls();
   if (n.type === 'mcp') s += f('Server URL (HTTP transport)', `<input data-c="url" value="${E(c.url || '')}" placeholder="https://mcp.example.com/mcp" ${dis}>`) + f('Credential from the vault', `<select data-c="secret" ${dis}><option value="">None</option>${(st().vault || []).map(v => `<option ${v.name === c.secret ? 'selected' : ''}>${E(v.name)}</option>`).join('')}</select>`) + f('Tools to offer (comma-separated, blank: all)', `<input data-c="tools" data-csv value="${E((c.tools || []).join(', '))}" ${dis}>`) + f('What its tools do', `<select data-c="effects" ${dis}><option ${c.effects === 'only reads' ? 'selected' : ''}>only reads</option><option ${c.effects !== 'only reads' ? 'selected' : ''}>changes things</option></select>`) + calls();
   if (n.type === 'agent') s += `<p class="al-muted">${c.build_id ? `Linked to the saved agent <a href="#" data-go="studio" data-build="${c.build_id}">${E(c.name || '#' + c.build_id)}</a>.` : `A ready-made ${E(c.name || '')} agent, carried inside this design.`}</p>` + f('What it does (a Model reads this)', `<textarea data-c="description" rows="3" ${dis}>${E(c.description || '')}</textarea>`) + calls() + (edit ? '<button class="btn" data-act="labUnpack">Unpack into its blocks</button>' : '');
   if (n.type === 'router' && GM()) s += f('What it does', `<select data-c="mode" ${dis}><option value="tools" ${c.mode !== 'classify' ? 'selected' : ''}>Dispatch the model's tool calls, or exit when it answers</option><option value="classify" ${c.mode === 'classify' ? 'selected' : ''}>Classify the last message into labelled routes</option></select>`);
@@ -398,12 +400,17 @@ async function physio(p) {
     <button class="btn primary" data-act="labGo">Run the agent</button><div id="alPhys"></div>`;
   if (r) drawPhys();
 }
+function shots(r) {
+  const seen = new Set(), list = [];
+  (r.steps || []).forEach(s => String(s.output || '').replace(/\[screenshot: (\/api\/desktop\/shots\/[\w.]+)\]/g, (m, u) => { if (!seen.has(u)) { seen.add(u); list.push({ u, label: s.tool || s.label }); } return m; }));
+  return list.length ? `<h5>Screenshots from the test browser</h5><div class="al-shots">${list.map((x, i) => `<a href="${E(x.u)}" target="_blank" rel="noopener"><img src="${E(x.u)}" alt="Screenshot ${i + 1}" loading="lazy"><span>${i + 1}. ${E(x.label || '')}</span></a>`).join('')}</div>` : '';
+}
 function drawPhys() {
   const el = $('#alPhys'), r = L.run; if (!el || !r) return;
   const calls = (r.steps || []).filter(s => s.tokens), max = Math.max(1, ...calls.map(s => s.tokens));
   el.innerHTML = `<h4>Run #${r.id} <span class="chip ${r.status === 'ok' ? 'ok' : r.status === 'running' ? 'info' : 'warn'}">${E(r.status)}</span></h4>
     <p class="small">${tok(r.tokens)} tokens · ${money(r.cost)} · ${(r.steps || []).length} steps</p>
-    ${r.output ? `<div class="al-answer">${SA().md(r.output)}</div>` : ''}${r.error ? `<p class="err">${E(r.error)}</p>` : ''}
+    ${r.output ? `<div class="al-answer">${SA().md(r.output)}</div>` : ''}${r.error ? `<p class="err">${E(r.error)}</p>` : ''}${shots(r)}
     ${calls.length ? `<h5>Tokens per model call</h5><p class="al-muted small">Each call re-reads everything before it, so the bars grow as the work goes on.${L.safety ? ` This design can make at most ${L.safety.most_calls} calls.` : ''}</p>
     <div class="al-bars">${calls.map((c, i) => `<div title="${E(c.label)}: ${c.tokens} tokens"><span style="height:${Math.round(100 * c.tokens / max)}%;background:${SYSC[B(c.type).system]}"></span><i>${i + 1}</i></div>`).join('')}</div>` : ''}
     <h5>What each organ reported</h5><ol class="al-trace">${(r.steps || []).slice(-40).map(x => `<li><i style="background:${SYSC[B(x.type).system] || '#999'}"></i><b>${E(x.label)}</b>${x.tool ? ` <span class="al-t">${E(x.tool)}</span>` : ''}${x.ms != null ? ` <span class="al-t">${x.ms} ms</span>` : ''}<div class="small al-muted">${E(String(x.output || x.note || '').slice(0, 160))}</div></li>`).join('')}</ol>
@@ -493,7 +500,7 @@ function drawTimeline() {
     ${r ? `<p class="small">${chip(r.status)} ${tok(r.tokens)} tokens · ${money(r.cost)} · ${E(r.trigger)}${r.forked_from ? ` · forked from #${r.forked_from}` : ''}</p>
     ${r.waiting ? `<div class="al-ask-card"><b>${E(r.waiting.label)}</b> is waiting for a person.${r.waiting.note ? `<p>${E(r.waiting.note)}</p>` : ''}<div class="al-ask">${E(r.waiting.text.slice(0, 1500))}</div>
        <label class="f">Note (optional)<input id="alApNote"></label><div class="row"><button class="btn primary" data-act="labApprove" data-v="1">Approve and continue</button><button class="btn" data-act="labApprove" data-v="0">Decline</button></div></div>` : ''}
-    ${r.error ? `<p class="err">${E(r.error)}</p>` : ''}${r.output ? `<h4>Answer</h4><div class="al-answer">${SA().md(r.output)}</div>` : ''}
+    ${r.error ? `<p class="err">${E(r.error)}</p>` : ''}${r.output ? `<h4>Answer</h4><div class="al-answer">${SA().md(r.output)}</div>` : ''}${shots(r)}
     <h4>Checkpoints</h4><p class="al-muted small">One per block the run passed. Open one to edit what it produced and fork the run from there.</p>
     <ul class="al-cps">${cps.map((c, i) => `<li data-cp="${i}" class="${c.replayed ? 'replayed' : ''}"><i style="background:${SYSC[B(c.type).system]}"></i>${c.state ? `<span class="al-step">${i + 1}</span>` : ''}<b>${E(c.label)}</b><span class="al-t">${c.t} ms</span>${c.replayed ? '<span class="al-t">kept</span>' : ''}<div class="small al-muted">${E(c.output.slice(0, 120))}</div></li>`).join('') || '<li class="al-muted">No checkpoints yet.</li>'}</ul>
     <div id="alCp"></div>

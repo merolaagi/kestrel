@@ -24,6 +24,7 @@ from .collab_api import api as collab
 from .academy import api as academy
 from .insight import api as insight
 from .drill import api as drill
+from .desktop import api as desktop
 from .lab_api import api as lab
 from .lab_evolve import api as lab_evolve
 from .api import api
@@ -189,6 +190,7 @@ def create_app() -> FastAPI:
     app.include_router(academy)
     app.include_router(insight)
     app.include_router(drill)
+    app.include_router(desktop)
     app.include_router(lab)
     app.include_router(lab_evolve)
     app.include_router(hosted_apps)

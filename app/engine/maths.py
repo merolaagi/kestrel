@@ -115,7 +115,7 @@ def _tool(n, c, g):
     p = n.get("config") or {}
     eq = {"web_search": "o = search(a.query)", "web_fetch": "o = text(GET a.url)[:N]", "python": "o = (stdout ⊕ stderr)(sandbox(exec(a.code)))",
           "http": "o = request(a.method, a.url, a.body) if host(a.url) ∈ D", "sub_agent": "o = run(agent_a, a.task)",
-          "mcp": "o = tools/call(server, a)", "agent": "o = run(design, a.task)", "context": "S ← S ⊕ facts"}.get(n["type"], "o = f(a)")
+          "mcp": "o = tools/call(server, a)", "browser": "o = page(desktop, a)", "agent": "o = run(design, a.task)", "context": "S ← S ⊕ facts"}.get(n["type"], "o = f(a)")
     rows = [("calls per run", f"at most {p['max_calls']}" if p.get("max_calls") else "no limit")]
     if n["type"] == "http":
         rows.append(("allowed hosts", ", ".join(p.get("allowed_domains") or []) or "none yet"))

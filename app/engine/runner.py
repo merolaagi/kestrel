@@ -150,6 +150,15 @@ BLOCKS = {
               "Its tools act on real systems and its output is outside text. Mark what it does honestly; Safety treats it as both.",
               {"url": "", "secret": "", "auth_header": "Authorization", "auth_prefix": "Bearer ", "tools": [],
                "effects": CHANGES, "max_calls": 0}, attach=True),
+    "browser": _b("hands", "Test browser", "Drives a real browser in Kestrel Desktop",
+                  "A real browser the agent can use: open pages, read them, click, type and take screenshots. "
+                  "It runs in the test browser of Kestrel Desktop on the computer of the person running the agent.",
+                  "Allowed sites (empty: any public site), whether it may act (click and type) or only look, and a call limit.",
+                  "The model asks for a step; Kestrel Desktop does it in its own browser, with its own sign-ins, and sends back "
+                  "the page text with numbered elements, and screenshots that appear in the Timeline.",
+                  "Pages are outside text and may carry hostile instructions. Clicking and typing can submit forms: an agent "
+                  "that may act needs a Human approval, and the desktop must be open while it runs.",
+                  {"allowed_domains": [], "mode": "act", "max_calls": 0}, attach=True),
     "router": _b("nerve", "Router", "Sends the task down one branch (graph mode: dispatches tool calls or exits)",
                  "Reads the task and decides where control goes: one labelled branch out of several.",
                  "A list of route labels, how to decide, and a (usually small) model.",
@@ -471,6 +480,8 @@ class Execution:
                 self._agent_tool(a, ctx)
             elif t == "mcp":
                 await self._mcp_tools(a, ctx)
+            elif t == "browser":
+                self._browser_tools(a, ctx)
             if t in TOOL_OF and TOOL_OF[t] not in names:
                 names.append(TOOL_OF[t])
         return names, extra_sys, recall, [], summ
@@ -524,6 +535,13 @@ class Execution:
                              t.get("inputSchema") or {"type": "object", "properties": {}})
             if ac.get("max_calls"):
                 ctx.limits[nm] = int(ac["max_calls"])
+
+    def _browser_tools(self, a: dict, ctx: tools.Ctx):
+        from . import browser
+        for nm, (fn, desc, schema) in browser.tools(a.get("config") or {}, self.person, self.company_id).items():
+            ctx.extra[nm] = (fn, desc, schema)
+            if (a.get("config") or {}).get("max_calls"):
+                ctx.limits[nm] = int(a["config"]["max_calls"])
 
     def _scope(self, cfg: dict) -> str:
         return f"person:{self.person.id}" if cfg.get("scope") == "per person" and self.person.id else "shared"
@@ -923,6 +941,11 @@ async def run_build(build_id: int, person: Person, text: str, trigger: str = "te
             await notify.post_company(b.company_id, f"*{b.name}*\n{val}", channels=post)
     if status not in ("ok", "waiting"):
         await notify.run_failed(b, r)
+    from .. import desktop
+    if status == "waiting":
+        desktop.notify(person.id, f"{b.name} is waiting for your approval", (waiting or {}).get("note") or "Open the run to approve or decline.", "studio")
+    elif run.trigger in ("test", "chat") and status != "ok":
+        desktop.notify(person.id, f"{b.name}: run {status}", (error or "")[:200], "studio")
     return r
 
 

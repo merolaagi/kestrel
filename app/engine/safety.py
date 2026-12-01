@@ -11,12 +11,12 @@ from collections import defaultdict
 from .runner import BLOCKS, CHANGES, attaches
 
 UNTRUSTED = {"web_search": "web search results", "web_fetch": "web pages", "knowledge": "documents",
-             "mcp": "an MCP server's output", "http": "API responses"}
+             "mcp": "an MCP server's output", "browser": "pages in the test browser", "http": "API responses"}
 
 
 def _writes(a: dict) -> bool:
     c = a.get("config") or {}
-    return (a["type"] == "http" and bool(c.get("allow_writes"))) or (a["type"] == "mcp" and c.get("effects", CHANGES) == CHANGES)
+    return (a["type"] == "http" and bool(c.get("allow_writes"))) or (a["type"] == "mcp" and c.get("effects", CHANGES) == CHANGES) or (a["type"] == "browser" and c.get("mode", "act") == "act")
 
 
 def _label(n: dict) -> str:

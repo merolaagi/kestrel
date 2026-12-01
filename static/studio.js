@@ -47,7 +47,7 @@ function traceHtml(r) {
   ${r.error ? `<p class="err">${E(r.error)}</p>` : ''}
   ${r.output ? `<h4>Answer</h4><div class="answer">${md(r.output)}</div>` : ''}
   <h4>Trace</h4>${steps.length ? `<ol class="trace">${steps.map(s => `<li style="margin-left:${(s.depth || 0) * 18}px"><b>${E(s.label)}</b> <span class="muted small">${E(s.type)}${s.model ? ' · ' + E(s.model) : ''}${s.tool ? ' · tool ' + E(s.tool) : ''}${s.ms != null ? ' · ' + s.ms + ' ms' : ''}</span>
-    ${s.arguments ? `<div class="mono small">${E(s.arguments)}</div>` : ''}${s.output ? `<details><summary>output</summary><div class="small pre">${E(s.output)}</div></details>` : ''}</li>`).join('')}</ol>` : empty('No steps recorded.')}`;
+    ${s.arguments ? `<div class="mono small">${E(s.arguments)}</div>` : ''}${s.output ? `<details><summary>output</summary><div class="small pre">${E(s.output)}</div></details>` : ''}${String(s.output || '').match(/\[screenshot: (\/api\/desktop\/shots\/[\w.]+)\]/) ? `<img class="run-shot" src="${E(String(s.output).match(/\[screenshot: (\/api\/desktop\/shots\/[\w.]+)\]/)[1])}" alt="Screenshot" loading="lazy">` : ''}</li>`).join('')}</ol>` : empty('No steps recorded.')}`;
 }
 
 window.K.studioAPI = { ST, catalog, saveGraph: (...a) => saveGraph(...a), showErrors: (...a) => showErrors(...a), modelOptions: (...a) => modelOptions(...a), pollRun, traceHtml, md };

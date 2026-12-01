@@ -125,7 +125,8 @@ SIM_TOOL_HINTS = {"web_search": ("search", "look up", "find", "latest", "news"),
                   "knowledge_search": ("policy", "document", "docs", "handbook", "knowledge", "our "),
                   "run_python": ("calculate", "compute", "python", "sum", "average", "plot"),
                   "http_request": ("api", "endpoint", "call "),
-                  "call_agent": ("delegate", "ask the", "sub-agent")}
+                  "call_agent": ("delegate", "ask the", "sub-agent"),
+                  "browser_open": ("open ", "browse", "website", "test the", "check the site", "http")}
 
 
 async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Reply:
@@ -140,7 +141,7 @@ async def _simulated(mp, system, messages, tools, temperature, max_tokens) -> Re
         for t in tools:
             if any(h in low for h in SIM_TOOL_HINTS.get(t["name"], ())):
                 props = list((t["parameters"].get("properties") or {}).keys())
-                arg = {props[0]: (re.search(r"https?://\S+", last_user).group(0) if t["name"] == "web_fetch" and
+                arg = {props[0]: (re.search(r"https?://\S+", last_user).group(0) if t["name"] in ("web_fetch", "browser_open") and
                                   re.search(r"https?://\S+", last_user) else
                                   "print(2+2)" if t["name"] == "run_python" else last_user[:200])} if props else {}
                 return Reply(tool_calls=[{"id": "sim_" + uuid.uuid4().hex[:8], "name": t["name"], "arguments": arg}],
