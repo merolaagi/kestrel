@@ -503,7 +503,7 @@ def team(pr: Principal = Depends(current), db: DB = Depends(get_db)):
         learners = set(db.scalars(select(LessonProgress.person_id).where(LessonProgress.person_id.in_(ids))))
         passed = db.scalar(select(func.count(LessonProgress.id)).where(LessonProgress.person_id.in_(ids), LessonProgress.status == "passed")) or 0
         certs = db.scalar(select(func.count(Certificate.id)).where(Certificate.person_id.in_(ids))) or 0
-        row = {"department": d.name, "people": len(people), "learners": len(learners), "lessons_passed": passed, "certificates": certs,
+        row = {"department": d.name, "department_id": d.id, "people": len(people), "learners": len(learners), "lessons_passed": passed, "certificates": certs,
                "learner_pct": round(100 * len(learners) / len(people)) if people else 0}
         if pr.can_name_individuals(d):
             row["not_started"] = sorted(p.name for p in people if p.id not in learners)[:50]

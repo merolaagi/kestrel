@@ -2,7 +2,7 @@
    Uses the shared helpers app.js exposes on window.K. Strict CSP: no inline handlers anywhere. */
 (function () {
 'use strict';
-const { R, A, S, api, E, $, toast, dialog, guard, money, tok, when, empty } = window.K;
+const { R, A, S, api, E, $, toast, dialog, guard, money, tok, when, empty, dr } = window.K;
 const ST = { catalog: null, chat: null, build: null, graph: null, sel: null, selEdge: null, tab: 'canvas', kbs: null, builds: null, vault: null };
 const ADMIN = () => ['owner', 'company_admin'].includes(S.me.role);
 const SYS_COLOR = { senses: 'var(--c5)', brain: 'var(--c1)', memory: 'var(--c6)', hands: 'var(--c4)', nerve: 'var(--c7)', immune: 'var(--c2)' };
@@ -415,7 +415,7 @@ async function tabRuns() {
 }
 function runsTable(rows, withBuild) {
   return `<div class="tw"><table><tr><th>When</th>${withBuild ? '<th>Build</th>' : ''}<th>By</th><th>Trigger</th><th>Status</th><th>Input</th><th class="n">Tokens</th><th class="n">Cost</th><th></th></tr>
-  ${rows.map(r => `<tr><td>${when(r.started_at)}</td>${withBuild ? `<td>${E(r.build)}</td>` : ''}<td>${E(r.by)}</td><td><span class="chip">${E(r.trigger)}</span></td><td><span class="chip ${r.status === 'ok' ? 'ok' : r.status === 'running' ? 'info' : 'bad'}">${E(r.status)}</span></td>
+  ${rows.map(r => `<tr class="clickrow" data-act="showRun" data-id="${r.id}" tabindex="0" title="Open the trace"><td>${when(r.started_at)}</td>${withBuild ? `<td>${r.build_id ? `<a href="#" data-go="studio" data-build="${r.build_id}">${E(r.build)}</a>` : E(r.build)}</td>` : ''}<td>${E(r.by)}</td><td><span class="chip">${E(r.trigger)}</span></td><td><span class="chip ${r.status === 'ok' ? 'ok' : r.status === 'running' ? 'info' : 'bad'}">${E(r.status)}</span></td>
    <td class="small">${E(r.input.slice(0, 90))}</td><td class="n">${tok(r.tokens)}</td><td class="n">${money(r.cost)}</td><td class="c"><button class="btn" data-act="showRun" data-id="${r.id}">Trace</button></td></tr>`).join('')}</table></div>`;
 }
 async function tabSchedule() {

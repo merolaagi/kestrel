@@ -102,6 +102,11 @@ function nice(lo,hi,n=4){if(hi===lo){hi=lo+(Math.abs(lo)||1)}const span=hi-lo,ra
 function legend(series,P,cb){return `<div class="ink-lg">${series.map((s,i)=>`<button data-li="${i}" class="${s.hidden?'off':''}"><svg viewBox="0 0 24 12" aria-hidden="true"><line x1="1" x2="23" y1="6" y2="6" stroke="${P[i%8]}" stroke-width="${i?2:3}"${i&&DASH[i%8]?` stroke-dasharray="${DASH[i%8]}"`:''}/><circle cx="12" cy="6" r="4" fill="${i?'var(--panel)':P[0]}" stroke="${i?P[i%8]:'var(--panel)'}" stroke-width="2"/></svg>${E(s.name)}${s.score!=null?` <b>${Math.round(s.score)}</b>`:''}</button>`).join('')}</div>`}
 function wireLegend(el,series,draw){el.querySelectorAll('[data-li]').forEach(b=>b.onclick=()=>{const s=series[+b.dataset.li];s.hidden=!s.hidden;draw()})}
 
+/* o.onPick(i): click (or Enter on the focused chart, then arrows) picks the i-th x value */
+function pickable(el,o,W,toIdx,n,x0,x1){if(!o.onPick)return;const svg=el.querySelector('svg');if(!svg)return;svg.classList.add('ink-pick');svg.setAttribute('tabindex','0');
+  if(o.pickLabel)svg.setAttribute('aria-label',o.pickLabel);
+  svg.onclick=e=>{const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width;if(x<x0-4||x>x1+4)return;const i=Math.max(0,Math.min(n-1,toIdx(x)));o.onPick(i,e)};
+  svg.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();o.onPick(n-1,e)}}}
 function line(el,data,o={}){const draw=()=>{const P=PAL(),W=Math.max(320,el.clientWidth||700),H=o.height||300,L=o.left||62,R=16,T=o.title?30:12,B=34,fmt=o.format||fmtDef;
   const xs=data.x||[],ser=data.series||[],vis=ser.filter(s=>!s.hidden),vals=vis.flatMap(s=>s.values).filter(v=>v!=null&&isFinite(v));
   if(!xs.length||!vals.length){el.innerHTML='<p class="note">No data.</p>';return}
@@ -116,7 +121,8 @@ function line(el,data,o={}){const draw=()=>{const P=PAL(),W=Math.max(320,el.clie
     s.values.forEach((v,j)=>{if(v==null||!isFinite(v)){return}d+=(d?'L':'M')+px(j).toFixed(1)+','+py(v).toFixed(1);
       if(xs.length<=60)dots.push(`<circle cx="${px(j)}" cy="${py(v)}" r="${lead?4.6:4}" fill="${lead?c:'var(--panel)'}" stroke="${lead?'var(--panel)':c}" stroke-width="2"><title>${E(s.name)} · ${E(xs[j])}: ${E(fmt(v))}</title></circle>`)});
     g+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${lead?2.8:2}" stroke-linejoin="round" stroke-linecap="round"${!lead&&DASH[i%8]?` stroke-dasharray="${DASH[i%8]}"`:''}/>`+dots.join('')});
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(o.title||'Line chart')}">${g}</svg>`+(ser.length>1?legend(ser,P):'');wireLegend(el,ser,draw)};
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(o.title||'Line chart')}">${g}</svg>`+(ser.length>1?legend(ser,P):'');wireLegend(el,ser,draw);
+  pickable(el,o,W,x=>xs.length<2?0:Math.round((x-L)/((W-L-R)/(xs.length-1))),xs.length,L,W-R)};
   register(el,draw)}
 
 function bar(el,data,o={}){const draw=()=>{const P=PAL(),W=Math.max(320,el.clientWidth||700),H=o.height||300,L=o.left||62,R=16,T=o.title?30:12,B=40,fmt=o.format||fmtDef;
@@ -127,7 +133,7 @@ function bar(el,data,o={}){const draw=()=>{const P=PAL(),W=Math.max(320,el.clien
   const every=Math.max(1,Math.ceil(xs.length/Math.floor((W-L)/70)));
   vs.forEach((v,i)=>{const x=L+i*bw+bw*.16,w=bw*.68,y0=py(0),y1=py(v);g+=`<rect x="${x}" y="${Math.min(y0,y1)}" width="${w}" height="${Math.max(1,Math.abs(y1-y0))}" rx="2" fill="${o.color||P[0]}"><title>${E(xs[i])}: ${E(fmt(v))}</title></rect>`;
     if(i%every===0)g+=`<text x="${x+w/2}" y="${H-B+18}" text-anchor="middle">${E(String(xs[i]).slice(0,Math.max(4,Math.floor(bw*every/7.4))))}</text>`});
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(o.title||'Bar chart')}">${g}</svg>`};register(el,draw)}
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${E(o.title||'Bar chart')}">${g}</svg>`;pickable(el,o,W,x=>Math.floor((x-L)/bw),xs.length,L,W-R)};register(el,draw)}
 
 function radar(el,data,o={}){const draw=()=>{const P=PAL(),narrow=(el.clientWidth||900)<640;
   const spokes=(data.spokes||[]).map(s=>narrow&&s.short?{...s,label:s.short,group:''}:narrow?{...s,group:''}:s),series=data.series||[],n=spokes.length;

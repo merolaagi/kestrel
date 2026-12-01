@@ -5,7 +5,7 @@
    anything came of it. Uses window.K helpers. */
 (function () {
 'use strict';
-const { R, A, S, api, E, $, toast, money, tok, kpi, empty, deptsOf } = window.K;
+const { R, A, S, api, E, $, toast, money, tok, kpi, empty, deptsOf, dr } = window.K;
 const I = { did: null, days: 60, data: null, sel: null, cache: {} };
 const SVGNS = 'http://www.w3.org/2000/svg';
 const day = s => new Date(s + 'T00:00:00');
@@ -45,16 +45,16 @@ async function draw() {
     const p = d.profile;
     body.innerHTML = `
     <div class="kpis" style="margin-top:12px">${kpi(p.active_30d + ' / ' + p.headcount, 'Active people, 30 days', `<div class="small muted">${p.adoption_pct}% adoption</div>`)}
-      ${kpi(tok(p.tokens_30d), 'Tokens, 30 days', `<div class="small muted">${tok(p.tokens_per_active)} per active person</div>`)}
+      ${kpi(tok(p.tokens_30d), 'Tokens, 30 days', `<div class="small muted">${tok(p.tokens_per_active)} per active person</div>`, ['department', d.department.id])}
       ${kpi(money(p.spend_mtd), 'Spend this month', `<div class="small muted">${p.budget ? (p.budget.pct ?? 0) + '% of ' + money(p.budget.limit) + (p.budget.hard_cap ? ', hard cap' : '') : 'no budget'}</div>`)}
       ${kpi(money(p.value_mtd), 'Value logged this month', `<div class="small muted">${p.value_per_dollar != null ? p.value_per_dollar + '× per $1' : 'no spend yet'}${p.goal ? ' · goal: ' + E(p.goal.name) : ' · no ROI goal'}</div>`)}
       ${kpi(p.projects.length, 'Projects', `<div class="small muted">${p.projects_private_hidden ? p.projects_private_hidden + ' private, hidden from you' : 'all visible to you'}</div>`)}
       ${kpi(p.learning_pct + '%', 'In the Academy', `<div class="small muted">${p.certificates} certificates · ${p.open_tasks} open tasks</div>`)}</div>
-    <p class="small muted">${p.head ? 'Head: ' + E(p.head) + ' · ' : ''}${p.channel_id ? `<a href="#" data-act="openChannel" data-id="${p.channel_id}">#${E(p.channel)}</a> · ` : ''}Top models: ${p.models.map(m => E(m.model)).join(', ') || '—'} · Mostly: ${p.work.map(w => E(w.task.replace(/_/g, ' '))).join(', ') || '—'}</p>
+    <p class="small muted">${p.head ? 'Head: ' + E(p.head) + ' · ' : ''}${p.channel_id ? `<a href="#" data-act="openChannel" data-id="${p.channel_id}">#${E(p.channel)}</a> · ` : ''}Top models: ${p.models.map(m => `<span${dr('model', m.model)}>${E(m.model)}</span>`).join(', ') || '—'} · Mostly: ${p.work.map(w => `<span${dr('task_type', w.task)}>${E(w.task.replace(/_/g, ' '))}</span>`).join(', ') || '—'} · <a href="#" data-drill="department" data-key="${d.department.id}">Everything this department used ›</a></p>
     <figure class="ink-figure"><div class="stock-wrap" id="stockWrap"><svg id="stock" role="img" aria-label="Daily token usage for ${E(d.department.name)}"></svg><div class="stock-tip" id="stockTip" hidden></div><div class="stock-over" id="stockOver" hidden></div></div>
       <figcaption><b>Figure 1:</b> each day's box spans the middle half of how many tokens each active person used, the line inside is the median, the whiskers reach the lightest and heaviest user. Bars below are the day's total; gold bars are peaks; green diamonds mark days value was logged. <b>Click anywhere on the chart</b> to see what a day's tokens were for.</figcaption></figure>
     <h3>Projects in ${E(d.department.name)}</h3>${p.projects.length ? `<div class="tw"><table><tr><th>Project</th><th>Kind</th><th>Visibility</th><th class="n">Tokens 30d</th><th class="n">Spend 30d</th><th class="n">Runs 30d</th><th class="n">Failed</th></tr>
-      ${p.projects.map(x => `<tr><td>${x.open ? `<a href="#" data-go="studio" data-build="${x.id}"><b>${E(x.name)}</b></a><span class="sub">${E(x.owner || '')}</span>` : `<span class="muted">${E(x.name)}</span><span class="sub">its owner kept it private</span>`}</td>
+      ${p.projects.map(x => `<tr${x.open ? dr('build', x.id) : ''}><td>${x.open ? `<a href="#" data-go="studio" data-build="${x.id}"><b>${E(x.name)}</b></a><span class="sub">${E(x.owner || '')}</span>` : `<span class="muted">${E(x.name)}</span><span class="sub">its owner kept it private</span>`}</td>
         <td><span class="chip kind-${E(x.kind)}">${E(x.kind)}</span></td><td><span class="chip ${x.visibility === 'private' ? 'warn' : ''}">${E(x.visibility)}</span></td>
         <td class="n">${tok(x.tokens_30d)}</td><td class="n">${money(x.cost_30d)}</td><td class="n">${x.runs_30d}</td><td class="n">${x.failed_30d ? `<span class="chip bad">${x.failed_30d}</span>` : '0'}</td></tr>`).join('')}</table></div>
       <p class="note">Owners choose who can see a project: private, their team, the company, or public. Company admins and the department's head can always open every project in the department.</p>` : empty('No projects yet.')}`;

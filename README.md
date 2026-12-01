@@ -2,6 +2,26 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## Drill-down: every number opens (v2.7)
+
+Every name, number, chart point and table row opens what is behind it in a side panel.
+
+- **What you can open:** a company, department, person, model, provider, platform, kind of work, project, key, call outcome, a day, or "everything in view". Each panel shows:
+  - totals and value logged
+  - the trend by day (by hour for a single day)
+  - what it splits into: departments, models, projects, kinds of work, platforms, people and call outcomes
+  - the latest calls
+- **Keep clicking to narrow.** Inside the panel, a split, a day or a call narrows the slice further, for example Wed 25 Nov › Clinical Operations › Shift handover notes. Breadcrumbs step back. Clicking a call shows every detail.
+- **Where it works:** rows on Fleet, Spend, Models, My usage, Departments, People, Scout, Findings, Keys, Quickstart, Directory, FinOps, Runs, the Academy team table and department projects, plus every chart's bars and points.
+  - Compliance rows filter the Recent list.
+  - Shadow AI tools open their top users and a status decision; days on its chart show which tools were used.
+  - Audit entries open with their full detail.
+- **Privacy is kept:**
+  - People stay anonymous unless names were revealed on People.
+  - Opening one person asks for a reason, which goes to the audit log.
+  - Private projects are not named.
+  - Everything respects the viewer's scope.
+
 ## Builder: graph mode, LangGraph style (v2.6)
 
 The Builder has a second mode, switched in the toolbar: **Flow** or **Graph · LangGraph**. A graph design is a state machine, the way LangGraph builds agents, with its loops drawn on the board.
@@ -239,6 +259,12 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+- **2.7.0:**
+  - Drill-down everywhere: a side panel that opens any number, row or chart point and narrows step by step.
+  - Fix: Shadow AI (and other governance pages) said "Pick a company" for the owner even with a company picked.
+  - Shadow AI days list their tools; compliance events carry their department.
+  - 91 tests.
 
 - **2.6.1:**
   - The platform owner can create builds. An owner belongs to no company, so New build asks which company the build is for, and Builder actions use the company picked in the menu at the top.

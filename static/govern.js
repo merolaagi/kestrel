@@ -2,7 +2,7 @@
    two-factor sign-in (Account) and single sign-on (Integrations). Uses window.K helpers. */
 (function () {
 'use strict';
-const { R, A, S, api, E, $, toast, dialog, guard, money, tok, when, kpi, empty } = window.K;
+const { R, A, S, api, E, $, toast, dialog, guard, money, tok, when, kpi, empty, dr } = window.K;
 const cidQ = () => (S.me.role === 'owner' && S.company ? '?company_id=' + S.company : '');
 const needCo = el => { el.innerHTML = `<div class="card"><p>Pick a company in the header first.</p></div>`; };
 
@@ -11,7 +11,7 @@ R.finops = () => guard($('#finBody'), async () => {
   const f = await api('/api/finops' + (S.company ? '?company_id=' + S.company : ''));
   $('#finBody').innerHTML = `<p class="lede">The FinOps agent routes simple work (summaries, translation, chat, data extraction) to economy models when your policy allows it, and shows what that saves.</p>
   <div class="kpis">${kpi(money(f.saved_usd), 'Saved by routing, 30 days')}${kpi(money(f.opportunity_usd), 'Still on the table, 30 days')}${kpi(f.auto_route ? 'on' : 'off', 'Auto-routing')}${kpi(f.routes.reduce((s, r) => s + r.calls, 0), 'Routed calls')}</div>
-  <h2>Routes taken</h2>${f.routes.length ? `<div class="tw"><table><tr><th>Asked for</th><th>Sent to</th><th class="n">Calls</th></tr>${f.routes.map(r => `<tr><td class="mono">${E(r.from)}</td><td class="mono">${E(r.to)}</td><td class="n">${r.calls}</td></tr>`).join('')}</table></div>` : empty('No routed calls yet.')}
+  <h2>Routes taken</h2>${f.routes.length ? `<div class="tw"><table><tr><th>Asked for</th><th>Sent to</th><th class="n">Calls</th></tr>${f.routes.map(r => `<tr${dr('model', r.to)}><td class="mono"><span${dr('model', r.from)}>${E(r.from)}</span></td><td class="mono">${E(r.to)}</td><td class="n">${r.calls}</td></tr>`).join('')}</table></div>` : empty('No routed calls yet.')}
   <p class="note">Turn auto-routing on, or map specific models, on <a href="#policies" data-go="policies">Policies</a>. Responses carry an <span class="mono">X-Kestrel-Routed-From</span> header so apps can tell.</p>`;
 });
 
@@ -19,11 +19,15 @@ R.finops = () => guard($('#finBody'), async () => {
 R.compliance = () => guard($('#compBody'), async () => {
   const c = await api('/api/compliance' + cidQ());
   const rows = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  const flt = R.compliance.f || null;
+  const fr = (k, v, f) => `<tr class="clickrow${flt && flt[0] === f && flt[1] === k ? ' filt' : ''}" data-act="compFilter" data-f="${f}" data-k="${E(k)}" tabindex="0" title="Show only these below"><td>${E(k.replace('_', ' '))}</td><td class="n">${v}</td></tr>`;
+  const recent = c.recent.filter(e => !flt || (flt[0] === 'kind' ? e.kinds[flt[1]] : flt[0] === 'dept' ? (e.department || '—') === flt[1] : e.action === flt[1]));
   $('#compBody').innerHTML = `<p class="lede">Every prompt (gateway and Studio) is scanned for emails, phone numbers, card numbers (Luhn-checked), SSNs, IBANs, API keys and private keys before it leaves. Kestrel records what kind it found and what it did, never the data itself.</p>
   <div class="kpis">${kpi(c.total, 'Prompts flagged, 30 days')}${kpi(E(c.mode), 'Current policy')}${kpi(c.by_action.block || 0, 'Blocked')}${kpi(c.by_action.redact || 0, 'Redacted')}</div>
-  <div class="grid"><div><h3>By kind</h3>${rows(c.kinds).length ? `<div class="tw"><table>${rows(c.kinds).map(([k, v]) => `<tr><td>${E(k.replace('_', ' '))}</td><td class="n">${v}</td></tr>`).join('')}</table></div>` : empty('Nothing found.')}</div>
-   <div><h3>By department</h3>${rows(c.by_department).length ? `<div class="tw"><table>${rows(c.by_department).map(([k, v]) => `<tr><td>${E(k)}</td><td class="n">${v}</td></tr>`).join('')}</table></div>` : empty('Nothing found.')}</div></div>
-  <h2>Recent</h2>${c.recent.length ? `<div class="tw"><table><tr><th>When</th><th>Department</th><th>Where</th><th>Model</th><th>Found</th><th>Action</th></tr>${c.recent.map(e => `<tr><td>${when(e.ts)}</td><td>${E(e.department || '—')}</td><td>${E(e.platform)}</td><td class="mono small">${E(e.model)}</td><td class="small">${Object.entries(e.kinds).map(([k, v]) => E(k) + ' ×' + v).join(', ')}</td><td><span class="chip ${e.action === 'block' ? 'bad' : e.action === 'redact' ? 'warn' : ''}">${E(e.action)}</span></td></tr>`).join('')}</table></div>` : empty('No events.')}
+  <div class="row" style="margin-top:10px">${Object.entries(c.by_action).map(([k, v]) => `<button class="btn${flt && flt[0] === 'action' && flt[1] === k ? ' primary' : ''}" data-act="compFilter" data-f="action" data-k="${E(k)}">${E(k)} · ${v}</button>`).join('')}${flt ? '<button class="btn" data-act="compFilter" data-f="">Show all</button>' : ''}</div>
+  <div class="grid"><div><h3>By kind</h3>${rows(c.kinds).length ? `<div class="tw"><table>${rows(c.kinds).map(([k, v]) => fr(k, v, 'kind')).join('')}</table></div>` : empty('Nothing found.')}</div>
+   <div><h3>By department</h3>${rows(c.by_department).length ? `<div class="tw"><table>${rows(c.by_department).map(([k, v]) => fr(k, v, 'dept')).join('')}</table></div>` : empty('Nothing found.')}</div></div>
+  <h2>Recent${flt ? ` <span class="chip">${E(flt[1].replace('_', ' '))}</span>` : ''}</h2>${recent.length ? `<div class="tw"><table><tr><th>When</th><th>Department</th><th>Where</th><th>Model</th><th>Found</th><th>Action</th></tr>${recent.map(e => `<tr><td><span${dr('day', e.ts.slice(0, 10))}>${when(e.ts)}</span></td><td>${e.department_id ? `<span${dr('department', e.department_id)}>${E(e.department)}</span>` : E(e.department || '—')}</td><td><span${dr('platform', e.platform)}>${E(e.platform)}</span></td><td class="mono small"><span${dr('model', e.model)}>${E(e.model)}</span></td><td class="small">${Object.entries(e.kinds).map(([k, v]) => E(k) + ' ×' + v).join(', ')}</td><td><span class="chip ${e.action === 'block' ? 'bad' : e.action === 'redact' ? 'warn' : ''}">${E(e.action)}</span></td></tr>`).join('')}</table></div>` : empty('No events.')}
   <p class="note">Change the policy (off, log, redact, block) on <a href="#policies" data-go="policies">Policies</a>.</p>`;
 });
 
@@ -36,20 +40,30 @@ R.shadow = () => guard($('#shadowBody'), async () => {
   <div class="kpis">${kpi(v.tools.length, 'AI tools seen, 30 days')}${kpi(v.tools.filter(t => t.status === 'unreviewed').length, 'Not reviewed')}${kpi(v.tools.filter(t => t.status === 'blocked').length, 'Blocked but used')}${kpi(v.tools.reduce((s, t) => s + t.hits, 0).toLocaleString(), 'Requests')}</div>
   ${v.daily.length ? `<h2>Requests per day</h2><div class="card"><div id="shDaily"></div></div>` : ''}
   <h2>Tools</h2>${v.tools.length ? `<div class="tw"><table><tr><th>Tool</th><th>Status</th><th class="n">People / devices</th><th class="n">Requests</th><th>Top clients</th><th>Last seen</th><th></th></tr>
-   ${v.tools.map(t => `<tr><td><b>${E(t.tool)}</b></td><td><span class="chip ${t.status === 'sanctioned' ? 'ok' : t.status === 'blocked' ? 'bad' : 'warn'}">${E(t.status)}</span></td><td class="n">${t.clients}</td><td class="n">${t.hits.toLocaleString()}</td>
+   ${v.tools.map((t, i) => `<tr class="clickrow" data-act="shadowTool" data-i="${i}" tabindex="0"><td><b>${E(t.tool)}</b></td><td><span class="chip ${t.status === 'sanctioned' ? 'ok' : t.status === 'blocked' ? 'bad' : 'warn'}">${E(t.status)}</span></td><td class="n">${t.clients}</td><td class="n">${t.hits.toLocaleString()}</td>
    <td class="small">${t.top_clients.map(c => E(c.client) + ' (' + c.hits + ')').join(', ')}</td><td>${E(t.last)}</td>
    <td class="c"><select data-sanction="${E(t.tool)}" aria-label="Status for ${E(t.tool)}">${['unreviewed', 'sanctioned', 'blocked'].map(s => `<option ${s === t.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</table></div>` : empty('No AI traffic yet. Upload a log or set up a shipper below.')}
   <h2>Upload a log</h2><form id="shUp" class="row"><input type="file" name="file" required><button class="btn primary">Upload</button><span class="note">Pi-hole/dnsmasq logs, CSV with timestamp,user/client,domain, JSON lines, or proxy logs. 50 MB max.</span></form>
   <h2>Push from a log shipper</h2><p class="small">POST lines to <span class="mono">${E(base)}/ingest/shadow</span> with header <span class="mono">X-Kestrel-Ingest-Token</span>. Example for Pi-hole, every 10 minutes:</p>
   <pre class="code">tail -n 5000 /var/log/pihole/pihole.log | curl -s -X POST ${E(base)}/ingest/shadow -H "X-Kestrel-Ingest-Token: ksi_…" --data-binary @-</pre>
   <div class="row"><button class="btn" data-act="newIngest">New ingest token</button>${toks.filter(t => !t.revoked).map(t => `<span class="chip">${E(t.prefix)}… <a href="#" data-act="revokeIngest" data-id="${t.id}">revoke</a></span>`).join(' ')}</div><div id="newTok"></div>`;
-  if (v.daily.length) Ink.bar($('#shDaily'), { x: v.daily.map(d => d.day.slice(5)), series: [{ name: 'Requests', values: v.daily.map(d => d.hits) }] }, { height: 200 });
+  R.shadow.v = v;
+  if (v.daily.length) Ink.bar($('#shDaily'), { x: v.daily.map(d => d.day.slice(5)), series: [{ name: 'Requests', values: v.daily.map(d => d.hits) }] }, { height: 200,
+    onPick: i => dialog(`Shadow AI on ${v.daily[i].day}`, `<p><b>${v.daily[i].hits.toLocaleString()}</b> requests to unsanctioned or unreviewed AI tools that day.</p>${v.daily[i].tools ? `<ul>${Object.entries(v.daily[i].tools).map(([k, n]) => `<li>${E(k)}: ${n}</li>`).join('')}</ul>` : ''}`, 'Close') });
   $('#shadowBody').querySelectorAll('[data-sanction]').forEach(sel => sel.onchange = async () => {
     try { await api('/api/shadow/sanction' + cidQ(), { method: 'POST', body: { tool: sel.dataset.sanction, status: sel.value } }); toast(`${sel.dataset.sanction}: ${sel.value}`); } catch (e) { toast(e.message, true); } });
   $('#shUp').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target);
     try { const r = await api('/api/shadow/upload' + cidQ(), { method: 'POST', form: fd }); toast(`${r.lines_matched} AI requests found${r.tools.length ? ': ' + r.tools.join(', ') : ''}`); R.shadow(); } catch (er) { toast(er.message, true); } };
 });
 Object.assign(A, {
+  compFilter(el) { R.compliance.f = el.dataset.f ? (R.compliance.f && R.compliance.f[0] === el.dataset.f && R.compliance.f[1] === el.dataset.k ? null : [el.dataset.f, el.dataset.k]) : null; R.compliance(); },
+  async shadowTool(el) {
+    const t = R.shadow.v.tools[+el.dataset.i]; if (!t) return;
+    const v = await dialog(t.tool, `<dl class="drill-dl"><dt>Status</dt><dd>${E(t.status)}</dd><dt>Requests</dt><dd>${t.hits.toLocaleString()}</dd><dt>People or devices</dt><dd>${t.clients}</dd><dt>Last seen</dt><dd>${E(t.last)}</dd>${t.first ? `<dt>First seen</dt><dd>${E(t.first)}</dd>` : ''}</dl>
+      <h4>Who uses it most</h4>${t.top_clients.length ? `<div class="tw"><table><tr><th>Client</th><th class="n">Requests</th></tr>${t.top_clients.map(c => `<tr><td class="mono">${E(c.client)}</td><td class="n">${c.hits}</td></tr>`).join('')}</table></div>` : '<p class="note">No clients recorded.</p>'}
+      <label class="f">Decide<select name="status">${['unreviewed', 'sanctioned', 'blocked'].map(s => `<option ${s === t.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`, 'Save');
+    if (v && v.status !== t.status) { try { await api('/api/shadow/sanction' + cidQ(), { method: 'POST', body: { tool: t.tool, status: v.status } }); toast(`${t.tool}: ${v.status}`); R.shadow(); } catch (e) { toast(e.message, true); } }
+  },
   async newIngest() { const r = await api('/api/shadow/tokens', { method: 'POST' }); await R.shadow(); $('#newTok').innerHTML = `<p class="small"><b>Copy this token now.</b> It is shown once.</p><div class="keybox">${E(r.token)}</div>`; },
   async revokeIngest(el) { await api('/api/shadow/tokens/' + el.dataset.id, { method: 'DELETE' }); R.shadow(); },
 });

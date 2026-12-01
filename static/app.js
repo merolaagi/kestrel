@@ -37,7 +37,9 @@ const meter = (p, cls) => `<div class="meter ${cls || ''}" title="${p == null ? 
 const stage = s => `<span class="stage ${E(s)}">${E(s)}</span>`;
 const sev = s => `<span class="chip ${s === 'bad' ? 'bad' : s === 'warn' ? 'warn' : 'info'}">${E(s)}</span>`;
 const delta = (d, upIsBad = true) => d == null ? '' : `<div class="d ${d > 0 === upIsBad ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}% vs prior</div>`;
-const kpi = (v, l, d = '') => `<div class="kpi"><div class="v">${v}</div><div class="l">${E(l)}</div>${d}</div>`;
+const dr = (dim, key) => key == null || key === '' && dim !== 'all' ? '' : ` data-drill="${E(dim)}" data-key="${E(String(key))}" tabindex="0"`;
+const kpi = (v, l, d = '', o = null) => `<div class="kpi"${o ? dr(o[0], o[1]) + ` title="Open what makes up this number"` : ''}><div class="v">${v}</div><div class="l">${E(l)}</div>${d}</div>`;
+const ALL = ['all', ''];
 const empty = t => `<div class="empty">${E(t)}</div>`;
 
 // ------------------------------------------------------------------ api
@@ -102,10 +104,10 @@ R.fleet = () => guard($('#fleetBody'), async () => {
   if (!cos.length) return el.innerHTML = empty('No companies yet. Add one in Directory.');
   cos.sort((a, b) => (b.new_to_ai - a.new_to_ai) || (a.score - b.score));
   const tot = cos.reduce((s, c) => s + c.cost, 0), act = cos.reduce((s, c) => s + c.active_people, 0), hc = cos.reduce((s, c) => s + c.headcount, 0);
-  el.innerHTML = `<div class="kpis">${kpi(cos.length, 'Companies')}${kpi(cos.filter(c => c.new_to_ai).length, 'New to AI')}${kpi(money(tot), `Spend, ${S.days} days`)}${kpi(hc ? Math.round(act / hc * 100) + '%' : '—', 'People active')}</div>
+  el.innerHTML = `<div class="kpis">${kpi(cos.length, 'Companies', '', ALL)}${kpi(cos.filter(c => c.new_to_ai).length, 'New to AI')}${kpi(money(tot), `Spend, ${S.days} days`)}${kpi(hc ? Math.round(act / hc * 100) + '%' : '—', 'People active')}</div>
   <h2>Who needs a start</h2>
   <div class="tw"><table><tr><th>Company</th><th>Stage</th><th>Maturity</th><th class="n">Days on AI</th><th class="n">Active / people</th><th class="n">Spend</th><th class="n">Tokens</th><th></th></tr>
-  ${cos.map(c => `<tr><td><b>${E(c.name)}</b><span class="sub">${E(c.industry)} · ${E(c.size_band)} · ${c.departments} departments</span></td><td>${stage(c.stage)}${c.new_to_ai ? ' <span class="chip info">new to AI</span>' : ''}</td>
+  ${cos.map(c => `<tr${dr('company', c.id)}><td><b>${E(c.name)}</b><span class="sub">${E(c.industry)} · ${E(c.size_band)} · ${c.departments} departments</span></td><td>${stage(c.stage)}${c.new_to_ai ? ' <span class="chip info">new to AI</span>' : ''}</td>
    <td><div class="row">${meter(c.score)}<span class="small">${c.score}</span></div></td><td class="n">${c.days_on_ai}</td><td class="n">${c.active_people} / ${c.headcount}</td>
    <td class="n">${money(c.cost)}</td><td class="n">${tok(c.tokens)}</td><td class="c"><button class="btn" data-act="openCompany" data-id="${c.id}">Open</button></td></tr>`).join('')}</table></div>
   <h2>Maturity signals</h2><figure class="ink-figure"><div id="fleetRadar"></div><figcaption><b>Figure 1:</b> each spoke is 0–100, further out is better. Scored from the last 30 days of usage, goals, budgets and policy.</figcaption></figure>
@@ -114,7 +116,7 @@ R.fleet = () => guard($('#fleetBody'), async () => {
     .map(([key, label]) => ({ key, label, short: label }));
   Ink.radar($('#fleetRadar'), { spokes, series: cos.slice(0, 6).map(c => ({ name: c.name, values: c.signals })) });
   const bySpend = [...cos].sort((a, b) => b.cost - a.cost);
-  Ink.bar($('#fleetBar'), { x: bySpend.map(c => c.name.split(' ')[0]), series: [{ name: 'Spend', values: bySpend.map(c => c.cost) }] }, { format: v => '$' + Math.round(v).toLocaleString(), height: 260 });
+  Ink.bar($('#fleetBar'), { x: bySpend.map(c => c.name.split(' ')[0]), series: [{ name: 'Spend', values: bySpend.map(c => c.cost) }] }, { format: v => '$' + Math.round(v).toLocaleString(), height: 260, onPick: i => K.drill('company', bySpend[i].id, bySpend[i].name) });
 });
 
 R.spend = () => guard($('#spendBody'), async () => {
@@ -122,24 +124,26 @@ R.spend = () => guard($('#spendBody'), async () => {
     api('/api/breakdown' + q({ by: 'task_type' })), api('/api/breakdown' + q({ by: 'provider' }))]);
   const scopeTxt = S.dept ? deptsOf(S.company).find(x => x.id === S.dept)?.name : S.company ? companyName(S.company) : (S.me.role === 'owner' ? 'All companies' : S.me.company?.name || '');
   $('#spendBody').innerHTML = `<p class="lede">${E(scopeTxt)} · last ${S.days} days</p>
-  <div class="kpis">${kpi(money(s.cost), 'Spend', delta(s.delta.cost))}${kpi(tok(s.tokens), 'Tokens', delta(s.delta.tokens))}${kpi(num(s.calls), 'Calls', delta(s.delta.calls))}
-  ${kpi(num(s.active_people), 'Active people', delta(s.delta.active_people, false))}${kpi(s.models, 'Models used')}${kpi(bytes(s.bytes), 'Bandwidth')}
-  ${kpi(s.calls ? (s.errors / s.calls * 100).toFixed(1) + '%' : '—', 'Failed or blocked')}${kpi(s.avg_latency_ms ? (s.avg_latency_ms / 1000).toFixed(1) + ' s' : '—', 'Avg latency')}</div>
-  <h2>Daily spend</h2><figure class="ink-figure"><div id="spLine"></div><figcaption><b>Figure 1:</b> spend per day in USD, all platforms.</figcaption></figure>
-  <h2>Daily tokens</h2><figure class="ink-figure"><div id="spTok"></div><figcaption><b>Figure 2:</b> input plus output tokens per day.</figcaption></figure>
+  <div class="kpis">${kpi(money(s.cost), 'Spend', delta(s.delta.cost), ALL)}${kpi(tok(s.tokens), 'Tokens', delta(s.delta.tokens), ALL)}${kpi(num(s.calls), 'Calls', delta(s.delta.calls), ALL)}
+  ${kpi(num(s.active_people), 'Active people', delta(s.delta.active_people, false), ALL)}${kpi(s.models, 'Models used', '', ALL)}${kpi(bytes(s.bytes), 'Bandwidth', '', ALL)}
+  ${kpi(s.calls ? (s.errors / s.calls * 100).toFixed(1) + '%' : '—', 'Failed or blocked', '', s.errors ? ['status', 'error'] : null)}${kpi(s.avg_latency_ms ? (s.avg_latency_ms / 1000).toFixed(1) + ' s' : '—', 'Avg latency', '', ALL)}</div>
+  <h2>Daily spend</h2><figure class="ink-figure"><div id="spLine"></div><figcaption><b>Figure 1:</b> spend per day in USD, all platforms. Click a day to see what it went to.</figcaption></figure>
+  <h2>Daily tokens</h2><figure class="ink-figure"><div id="spTok"></div><figcaption><b>Figure 2:</b> input plus output tokens per day. Click a day to open it.</figcaption></figure>
   <div class="grid"><div><h3>By platform</h3><div class="card"><div id="spPlat"></div></div></div><div><h3>By kind of work</h3><div class="card"><div id="spTask"></div></div></div></div>
-  <h2>By provider</h2>${table(prov, 'Provider')}`;
-  Ink.line($('#spLine'), { x: d.x, series: [{ name: 'Spend', values: d.cost }] }, { format: v => '$' + v.toLocaleString(), zero: true, height: 260 });
-  Ink.line($('#spTok'), { x: d.x, series: [{ name: 'Tokens', values: d.tokens }] }, { format: tok, zero: true, height: 220 });
-  Ink.bar($('#spPlat'), { x: plat.map(r => r.key.replace('_', ' ')), series: [{ name: 'Spend', values: plat.map(r => r.cost) }] }, { format: v => '$' + Math.round(v), height: 240 });
-  Ink.bar($('#spTask'), { x: task.map(r => r.key.replace('_', ' ')), series: [{ name: 'Spend', values: task.map(r => r.cost) }] }, { format: v => '$' + Math.round(v), height: 240 });
+  <h2>By provider</h2>${table(prov, 'Provider', 'provider')}`;
+  const dayKey = i => { const t = new Date(); t.setUTCDate(t.getUTCDate() - (d.x.length - 1 - i)); return t.toISOString().slice(0, 10); };
+  Ink.line($('#spLine'), { x: d.x, series: [{ name: 'Spend', values: d.cost }] }, { format: v => '$' + v.toLocaleString(), zero: true, height: 260, onPick: i => K.drill('day', dayKey(i)) });
+  Ink.line($('#spTok'), { x: d.x, series: [{ name: 'Tokens', values: d.tokens }] }, { format: tok, zero: true, height: 220, onPick: i => K.drill('day', dayKey(i)) });
+  Ink.bar($('#spPlat'), { x: plat.map(r => r.key.replace('_', ' ')), series: [{ name: 'Spend', values: plat.map(r => r.cost) }] }, { format: v => '$' + Math.round(v), height: 240, onPick: i => K.drill('platform', plat[i].key) });
+  Ink.bar($('#spTask'), { x: task.map(r => r.key.replace('_', ' ')), series: [{ name: 'Spend', values: task.map(r => r.cost) }] }, { format: v => '$' + Math.round(v), height: 240, onPick: i => K.drill('task_type', task[i].key) });
+  if (prov.length || plat.length) $('#spendBody').insertAdjacentHTML('beforeend', `<div class="grid"><div><h3>Platforms</h3>${table(plat, 'Platform', 'platform')}</div><div><h3>Kinds of work</h3>${table(task, 'Kind of work', 'task_type')}</div></div>`);
 });
 
-function table(rows, label) {
+function table(rows, label, dim = 'model') {
   if (!rows.length) return empty('No usage in this period.');
   const tot = rows.reduce((s, r) => s + r.cost, 0);
   return `<div class="tw"><table class="hl1"><tr><th>${label}</th><th class="n">Spend</th><th class="n">Share</th><th class="n">Calls</th><th class="n">People</th><th class="n">Input</th><th class="n">Output</th><th class="n">Latency</th></tr>
-  ${rows.map(r => `<tr><td>${E(r.key)}${r.tier ? ` <span class="chip">${E(r.tier)}</span>` : ''}${r.provider ? `<span class="sub">${E(r.provider)}</span>` : ''}</td><td class="n">${money(r.cost)}</td><td class="n">${tot ? (r.cost / tot * 100).toFixed(1) + '%' : '—'}</td>
+  ${rows.map(r => `<tr${dr(dim, r.key === '—' ? '' : r.key)}><td>${E(r.key)}${r.tier ? ` <span class="chip">${E(r.tier)}</span>` : ''}${r.provider ? `<span class="sub">${E(r.provider)}</span>` : ''}</td><td class="n">${money(r.cost)}</td><td class="n">${tot ? (r.cost / tot * 100).toFixed(1) + '%' : '—'}</td>
   <td class="n">${num(r.calls)}</td><td class="n">${num(r.people)}</td><td class="n">${tok(r.input_tokens)}</td><td class="n">${tok(r.output_tokens)}</td><td class="n">${r.avg_latency_ms ? (r.avg_latency_ms / 1000).toFixed(1) + ' s' : '—'}</td></tr>`).join('')}
   <tr class="tot"><td>Total</td><td class="n">${money(tot)}</td><td class="n">100%</td><td class="n">${num(rows.reduce((s, r) => s + r.calls, 0))}</td><td></td><td class="n">${tok(rows.reduce((s, r) => s + r.input_tokens, 0))}</td><td class="n">${tok(rows.reduce((s, r) => s + r.output_tokens, 0))}</td><td></td></tr></table></div>`;
 }
@@ -147,11 +151,11 @@ function table(rows, label) {
 R.models = () => guard($('#modelsBody'), async () => {
   const [use, cat] = await Promise.all([api('/api/breakdown' + q({ by: 'model' })), api('/api/models')]);
   const owner = S.me.role === 'owner';
-  $('#modelsBody').innerHTML = `<h2>Which models were used</h2>${table(use, 'Model')}
+  $('#modelsBody').innerHTML = `<h2>Which models were used</h2>${table(use, 'Model', 'model')}
   <h2>Catalog and prices</h2><p class="note">Prices are USD per million tokens and drive every cost figure. Seed values are starting points: check them against each vendor's price sheet.</p>
   ${owner ? '<div class="row end"><button class="btn primary" data-act="editModel">Add model</button></div>' : ''}
   <div class="tw"><table><tr><th>Model</th><th>Provider</th><th>Tier</th><th class="n">Input $/M</th><th class="n">Output $/M</th><th>Gateway</th>${owner ? '<th></th>' : ''}</tr>
-  ${cat.map(m => `<tr><td>${E(m.model)}${m.upstream_model && m.upstream_model !== m.model ? `<span class="sub mono">${E(m.upstream_model)}</span>` : ''}</td><td>${E(m.provider)}</td><td><span class="chip">${E(m.tier)}</span></td>
+  ${cat.map(m => `<tr${dr('model', m.model)}><td>${E(m.model)}${m.upstream_model && m.upstream_model !== m.model ? `<span class="sub mono">${E(m.upstream_model)}</span>` : ''}</td><td>${E(m.provider)}</td><td><span class="chip">${E(m.tier)}</span></td>
   <td class="n">${m.input_per_m.toFixed(2)}</td><td class="n">${m.output_per_m.toFixed(2)}</td>
   <td>${!m.enabled ? '<span class="chip">disabled</span>' : m.configured ? '<span class="chip ok">live</span>' : '<span class="chip warn">no provider key</span>'}</td>
   ${owner ? `<td class="c"><button class="btn" data-act="editModel" data-m='${E(JSON.stringify(m))}'>Edit</button></td>` : ''}</tr>`).join('')}</table></div>`;
@@ -160,8 +164,8 @@ R.models = () => guard($('#modelsBody'), async () => {
 R.mine = () => guard($('#mineBody'), async () => {
   const rows = await api('/api/me/usage?days=' + S.days);
   const c = rows.reduce((s, r) => s + r.cost, 0), t = rows.reduce((s, r) => s + r.tokens, 0), n = rows.reduce((s, r) => s + r.calls, 0);
-  $('#mineBody').innerHTML = `<div class="kpis">${kpi(money(c), 'My spend')}${kpi(tok(t), 'My tokens')}${kpi(num(n), 'My calls')}</div>
-  <h2>By model</h2>${rows.length ? `<div class="tw"><table><tr><th>Model</th><th class="n">Calls</th><th class="n">Tokens</th><th class="n">Spend</th></tr>${rows.sort((a, b) => b.cost - a.cost).map(r => `<tr><td>${E(r.model)}</td><td class="n">${num(r.calls)}</td><td class="n">${tok(r.tokens)}</td><td class="n">${money(r.cost)}</td></tr>`).join('')}</table></div>` : empty('No usage yet. Create a key on Gateway → Keys to get started.')}`;
+  $('#mineBody').innerHTML = `<div class="kpis">${kpi(money(c), 'My spend', '', ['person', S.me.id])}${kpi(tok(t), 'My tokens', '', ['person', S.me.id])}${kpi(num(n), 'My calls', '', ['person', S.me.id])}</div>
+  <h2>By model</h2>${rows.length ? `<div class="tw"><table><tr><th>Model</th><th class="n">Calls</th><th class="n">Tokens</th><th class="n">Spend</th></tr>${rows.sort((a, b) => b.cost - a.cost).map(r => `<tr${dr('model', r.model)}><td>${E(r.model)}</td><td class="n">${num(r.calls)}</td><td class="n">${tok(r.tokens)}</td><td class="n">${money(r.cost)}</td></tr>`).join('')}</table></div>` : empty('No usage yet. Create a key on Gateway → Keys to get started.')}`;
 });
 
 R.departments = () => guard($('#deptBody'), async () => {
@@ -169,8 +173,8 @@ R.departments = () => guard($('#deptBody'), async () => {
   if (!rows.length) return $('#deptBody').innerHTML = empty('No departments in this view.');
   const multi = new Set(rows.map(r => r.company_id)).size > 1, mg = MANAGER(S.me.role);
   let last = null;
-  const body = rows.map(d => { let sec = ''; if (multi && d.company !== last) { last = d.company; sec = `<tr class="sec"><td colspan="8">${E(d.company)}</td></tr>`; }
-    return sec + `<tr><td><b>${E(d.name)}</b><span class="sub">${E(d.kind)}</span></td><td class="n">${d.active_people} / ${d.headcount}</td><td class="n">${money(d.cost)}</td><td class="n">${money(d.mtd_cost)}</td>
+  const body = rows.map(d => { let sec = ''; if (multi && d.company !== last) { last = d.company; sec = `<tr class="sec"${dr('company', d.company_id)}><td colspan="8">${E(d.company)}</td></tr>`; }
+    return sec + `<tr${dr('department', d.id)}><td><b>${E(d.name)}</b><span class="sub">${E(d.kind)}</span></td><td class="n">${d.active_people} / ${d.headcount}</td><td class="n">${money(d.cost)}</td><td class="n">${money(d.mtd_cost)}</td>
     <td>${d.budget == null ? '<span class="muted small">no budget</span>' : `<div class="row">${meter(d.budget_pct, pctCls(d.budget_pct))}<span class="small">${d.budget_pct}% of ${money(d.budget)}</span>${d.hard_cap ? ' <span class="chip">hard cap</span>' : ''}</div>`}</td>
     <td>${d.goal ? `<div class="row">${meter(d.goal.pct, d.goal.pct >= 100 ? 'ok' : '')}<span class="small">${E(d.goal.name)}: ${(+d.goal.actual).toFixed(1)} / ${d.goal.target}</span></div>` : '<span class="muted small">no goal</span>'}</td>
     <td class="n">${money(d.mtd_value)}</td><td class="c">${mg ? `<button class="btn" data-act="budget" data-id="${d.id}" data-b="${d.budget ?? ''}" data-h="${d.hard_cap}">Budget</button> ` : ''}<button class="btn" data-act="openRoi" data-id="${d.id}" data-c="${d.company_id}">ROI</button></td></tr>`; }).join('');
@@ -191,12 +195,12 @@ R.roi = () => guard($('#roiBody'), async () => {
   const metricTxt = { value_per_dollar: 'dollars of value per $1 of AI spend', hours_saved: 'hours saved', value_per_mtok: 'dollars of value per million tokens' };
   el.innerHTML = `<div class="row"><label class="f" style="margin:0">Department<select id="roiDept">${opts.map(d => `<option value="${d.id}" ${d.id === did ? 'selected' : ''}>${E(d.name)}${d.company ? ' · ' + E(d.company) : ''}</option>`).join('')}</select></label>
    <span class="spacer"></span>${mg ? `<button class="btn" data-act="setGoal" data-id="${did}">Set goal</button>` : ''}${canLog ? ` <button class="btn primary" data-act="logOutcome" data-id="${did}">Log an outcome</button>` : ''}</div>
-  <div class="kpis" style="margin-top:14px">${kpi(money(g.mtd_spend), 'AI spend this month')}${kpi(money(g.mtd_value), 'Value logged this month')}${kpi(g.mtd_spend ? (g.mtd_value / g.mtd_spend).toFixed(1) + '×' : '—', 'Value per $1')}${kpi(tok(g.mtd_tokens), 'Tokens this month')}</div>
+  <div class="kpis" style="margin-top:14px">${kpi(money(g.mtd_spend), 'AI spend this month', '', ['department', did])}${kpi(money(g.mtd_value), 'Value logged this month')}${kpi(g.mtd_spend ? (g.mtd_value / g.mtd_spend).toFixed(1) + '×' : '—', 'Value per $1')}${kpi(tok(g.mtd_tokens), 'Tokens this month', '', ['department', did])}</div>
   <h2>Goal</h2>${goal ? `<div class="card"><h4>${E(goal.name)}</h4><p class="muted small">Target: ${goal.target} ${metricTxt[goal.metric] || ''} · set for ${E(goal.month)}${goal.metric === 'hours_saved' ? ` · hours valued at ${money(goal.hourly_rate_usd)}/h` : ''}</p>
      <div class="row">${meter(goal.pct, goal.pct >= 100 ? 'ok' : goal.pct >= 60 ? '' : 'warn')}<b>${goal.actual}</b><span class="muted">of ${goal.target} (${goal.pct ?? 0}%)</span></div></div>`
     : `<div class="card"><p>No ROI goal yet. ${mg ? 'Set one metric with a target so this department can tell whether its AI spend pays off.' : 'Ask your department head to set one.'}</p></div>`}
   <h2>Outcomes</h2><p class="note">Each outcome is tagged with where it came from: self-reported, from a KPI system, or an estimate.</p>
-  ${outs.length ? `<div class="tw"><table><tr><th>When</th><th>Kind</th><th class="n">Quantity</th><th class="n">Value</th><th>Source</th><th>Note</th></tr>${outs.map(o => `<tr><td>${when(o.ts)}</td><td>${E(o.kind.replace(/_/g, ' '))}</td><td class="n">${num(o.quantity)}</td><td class="n">${money(o.value_usd)}</td><td><span class="chip">${E(o.source)}</span></td><td class="small">${E(o.note)}</td></tr>`).join('')}</table></div>` : empty('No outcomes logged yet.')}`;
+  ${outs.length ? `<div class="tw"><table><tr><th>When</th><th>Kind</th><th class="n">Quantity</th><th class="n">Value</th><th>Source</th><th>Note</th></tr>${outs.map(o => `<tr data-drill="day" data-key="${E(o.ts.slice(0, 10))}" tabindex="0" title="Open that day's AI use"><td>${when(o.ts)}</td><td>${E(o.kind.replace(/_/g, ' '))}</td><td class="n">${num(o.quantity)}</td><td class="n">${money(o.value_usd)}</td><td><span class="chip">${E(o.source)}</span></td><td class="small">${E(o.note)}</td></tr>`).join('')}</table></div>` : empty('No outcomes logged yet.')}`;
   $('#roiDept').onchange = e => { S.dept = +e.target.value; if (!['dept_head', 'member'].includes(S.me.role)) drawScope(); R.roi(); };
 });
 
@@ -209,8 +213,8 @@ R.people = () => guard($('#peopleBody'), async () => {
    ${named ? '<button class="btn" data-act="hideNames">Hide names</button>' : can ? '<button class="btn primary" data-act="reveal">Reveal names</button>' : ''}</div>
   ${rows.length ? `<h2>Spend per person</h2><div class="card"><div id="pplBar"></div></div>
   <h2>Usage and value</h2><div class="tw"><table><tr><th>Person</th><th class="n">Calls</th><th class="n">Tokens</th><th class="n">Spend</th><th class="n">Models</th><th class="n">Kinds of work</th><th class="n">Value logged</th><th class="n">Value per $1</th><th>Last seen</th></tr>
-  ${rows.map(r => `<tr><td>${r.name ? `<b>${E(r.name)}</b><span class="sub">${E(r.title || r.email)}</span>` : E(r.label)}</td><td class="n">${num(r.calls)}</td><td class="n">${tok(r.tokens)}</td><td class="n">${money(r.cost)}</td><td class="n">${r.models}</td><td class="n">${r.task_types}</td><td class="n">${money(r.value)}</td><td class="n">${r.value_per_dollar == null ? '—' : r.value_per_dollar + '×'}</td><td>${when(r.last_seen)}</td></tr>`).join('')}</table></div>` : empty('No individual usage in this view.')}`;
-  if (rows.length) { const top = rows.slice(0, 25); Ink.bar($('#pplBar'), { x: top.map(r => r.name ? r.name.split(' ')[0] : '#' + r.rank), series: [{ name: 'Spend', values: top.map(r => r.cost) }] }, { format: v => '$' + v.toFixed(0), height: 220 }); }
+  ${rows.map(r => `<tr${r.id ? dr('person', r.id) : ' title="Reveal names to open one person"'}><td>${r.name ? `<b>${E(r.name)}</b><span class="sub">${E(r.title || r.email)}</span>` : E(r.label)}</td><td class="n">${num(r.calls)}</td><td class="n">${tok(r.tokens)}</td><td class="n">${money(r.cost)}</td><td class="n">${r.models}</td><td class="n">${r.task_types}</td><td class="n">${money(r.value)}</td><td class="n">${r.value_per_dollar == null ? '—' : r.value_per_dollar + '×'}</td><td>${when(r.last_seen)}</td></tr>`).join('')}</table></div>` : empty('No individual usage in this view.')}`;
+  if (rows.length) { const top = rows.slice(0, 25); Ink.bar($('#pplBar'), { x: top.map(r => r.name ? r.name.split(' ')[0] : '#' + r.rank), series: [{ name: 'Spend', values: top.map(r => r.cost) }] }, { format: v => '$' + v.toFixed(0), height: 220, onPick: i => top[i].id ? K.drill('person', top[i].id, top[i].name) : toast('Reveal names to open one person') }); }
 });
 
 R.scout = () => guard($('#scoutBody'), async () => {
@@ -222,12 +226,12 @@ R.scout = () => guard($('#scoutBody'), async () => {
   if (cid) {
     const m = await api('/api/maturity?company_id=' + cid);
     const spokes = Object.keys(m.weights).map(k => ({ key: k, label: k[0].toUpperCase() + k.slice(1), short: k.slice(0, 5), how: m.help[k] }));
-    mat = `<h2>${E(m.company)}: ${m.score}/100 ${stage(m.stage)}</h2>
+    mat = `<h2${dr('company', cid)}>${E(m.company)}: ${m.score}/100 ${stage(m.stage)}</h2>
     <div class="grid"><div class="card">${Object.entries(m.signals).map(([k, v]) => `<div class="sig" title="${E(m.help[k])}"><span>${k[0].toUpperCase() + k.slice(1)} <span class="muted small">×${m.weights[k]}</span></span>${meter(v)}<span class="small">${v}</span></div>`).join('')}
       <p class="note">${m.days_on_ai} days on AI. Hover a signal to see how it is measured.</p></div>
       <figure class="ink-figure" style="margin:0"><div id="scRadar"></div><figcaption><b>Figure 1:</b> department signals, 0–100, further out is better.</figcaption></figure></div>
     <h3>Departments</h3><div class="tw"><table><tr><th>Department</th><th>Stage</th><th class="n">Score</th>${spokes.map(s => `<th class="n">${s.label}</th>`).join('')}<th class="n">Days on AI</th></tr>
-    ${m.departments.sort((a, b) => a.score - b.score).map(d => `<tr><td><b>${E(d.department)}</b><span class="sub">${d.active_people}/${d.headcount} active · ${E(d.kind)}</span></td><td>${stage(d.stage)}</td><td class="n">${d.score}</td>${spokes.map(s => `<td class="n">${d.signals[s.key]}</td>`).join('')}<td class="n">${d.days_on_ai}</td></tr>`).join('')}</table></div>`;
+    ${m.departments.sort((a, b) => a.score - b.score).map(d => `<tr${dr('department', d.department_id)}><td><b>${E(d.department)}</b><span class="sub">${d.active_people}/${d.headcount} active · ${E(d.kind)}</span></td><td>${stage(d.stage)}</td><td class="n">${d.score}</td>${spokes.map(s => `<td class="n">${d.signals[s.key]}</td>`).join('')}<td class="n">${d.days_on_ai}</td></tr>`).join('')}</table></div>`;
     setTimeout(() => { const r = $('#scRadar'); if (r) Ink.radar(r, { spokes, series: m.departments.slice(0, 6).map(d => ({ name: d.department, values: d.signals })) }); });
   } else mat = `<div class="card"><p>Pick a company in the header to see its maturity breakdown, or open <a href="#fleet" data-go="fleet">Fleet</a> for the hawk-eye view.</p></div>`;
   el.innerHTML = `${admin ? `<div class="row"><button class="btn primary run" data-act="runScout">Run the governance swarm</button><span class="note">${runs[0] ? `Last run ${when(runs[0].finished_at || runs[0].started_at)}: ${E(runs[0].summary)}` : 'Scout also runs on a schedule.'}</span></div>` : ''}
@@ -236,7 +240,7 @@ R.scout = () => guard($('#scoutBody'), async () => {
 
 function findingCard(f) {
   const mg = MANAGER(S.me.role) && f.status === 'open';
-  return `<div class="finding" data-fid="${f.id}"><div class="row">${sev(f.severity)}<span class="chip">${E(f.kind.replace(/_/g, ' '))}</span><span class="meta">${E(f.company)}${f.department ? ' · ' + E(f.department) : ''} · ${when(f.ts)} · ${E(f.agent)}</span><span class="spacer"></span>${f.status !== 'open' ? `<span class="chip ${f.status === 'dismissed' ? '' : 'ok'}">${E(f.status)}</span>` : ''}</div>
+  return `<div class="finding" data-fid="${f.id}"><div class="row">${sev(f.severity)}<span class="chip">${E(f.kind.replace(/_/g, ' '))}</span><span class="meta"><span${dr('company', f.company_id)}>${E(f.company)}</span>${f.department ? ` · <span${dr('department', f.department_id)}>${E(f.department)}</span>` : ''} · <span${dr('day', f.ts.slice(0, 10))}>${when(f.ts)}</span> · ${E(f.agent)}</span><span class="spacer"></span>${f.status !== 'open' ? `<span class="chip ${f.status === 'dismissed' ? '' : 'ok'}">${E(f.status)}</span>` : ''}</div>
   <h4>${E(f.title)}</h4><pre>${E(f.body)}</pre>
   ${mg ? `<div class="row"><button class="btn primary" data-act="decide" data-d="approve" data-id="${f.id}">${f.action ? 'Approve and apply' : 'Acknowledge'}</button><button class="btn" data-act="decide" data-d="dismiss" data-id="${f.id}">Dismiss</button></div>` : ''}</div>`;
 }
@@ -250,8 +254,9 @@ R.findings = () => guard($('#findingsBody'), async () => {
 
 R.audit = () => guard($('#auditBody'), async () => {
   const rows = await api('/api/audit' + q({ days: null, dept_id: null }));
-  $('#auditBody').innerHTML = `<p class="note">Every sign-in, reveal of names, budget, goal, policy, key and approval is recorded here.</p>
-  ${rows.length ? `<div class="tw"><table><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th><th>IP</th></tr>${rows.map(a => `<tr><td>${when(a.ts)}</td><td>${E(a.actor)}</td><td><span class="chip ${a.action.includes('failed') ? 'bad' : a.action === 'people.reveal' ? 'warn' : ''}">${E(a.action)}</span></td><td class="small">${E(a.target_type)} ${E(a.target_id)}</td><td class="small mono">${E(JSON.stringify(a.detail || {})).slice(0, 160)}</td><td class="small">${E(a.ip)}</td></tr>`).join('')}</table></div>` : empty('No audit entries yet.')}`;
+  R.audit.rows = rows;
+  $('#auditBody').innerHTML = `<p class="note">Click an entry for every detail. Every sign-in, reveal of names, budget, goal, policy, key and approval is recorded here.</p>
+  ${rows.length ? `<div class="tw"><table><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th><th>IP</th></tr>${rows.map((a, i) => `<tr data-act="auditRow" data-i="${i}" tabindex="0" class="clickrow"><td>${when(a.ts)}</td><td>${E(a.actor)}</td><td><span class="chip ${a.action.includes('failed') ? 'bad' : a.action === 'people.reveal' ? 'warn' : ''}">${E(a.action)}</span></td><td class="small">${E(a.target_type)} ${E(a.target_id)}</td><td class="small mono">${E(JSON.stringify(a.detail || {})).slice(0, 160)}</td><td class="small">${E(a.ip)}</td></tr>`).join('')}</table></div>` : empty('No audit entries yet.')}`;
 });
 
 R.keys = () => guard($('#keysBody'), async () => {
@@ -262,7 +267,7 @@ R.keys = () => guard($('#keysBody'), async () => {
    ${owners.length ? `<label class="f">For<select name="person_id"><option value="">Me (${E(S.me.name)})</option>${owners.map(p => `<option value="${p.id}">${E(p.name)} · ${E(p.department || '')}</option>`).join('')}</select></label>` : ''}
    <label class="f">Requests per minute<input name="rpm_limit" type="number" min="1" max="100000" placeholder="default"></label>
    <label class="f">&nbsp;<button class="btn primary" type="submit">Create key</button></label></form><div id="newKey"></div></div>
-  <h2>Keys</h2>${keys.length ? `<div class="tw"><table><tr><th>Name</th><th>Key</th><th>Owner</th><th class="n">RPM</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>${keys.map(k => `<tr><td>${E(k.name)}</td><td class="mono">${E(k.prefix)}…</td><td>${E(k.owner)}</td><td class="n">${k.rpm_limit || 'default'}</td><td>${when(k.created_at)}</td><td>${when(k.last_used_at)}</td><td>${k.revoked ? '<span class="chip">revoked</span>' : '<span class="chip ok">active</span>'}</td><td class="c">${k.revoked ? '' : `<button class="btn" data-act="revoke" data-id="${k.id}">Revoke</button>`}</td></tr>`).join('')}</table></div>` : empty('No keys yet.')}`;
+  <h2>Keys</h2>${keys.length ? `<div class="tw"><table><tr><th>Name</th><th>Key</th><th>Owner</th><th class="n">RPM</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>${keys.map(k => `<tr${dr('key', k.id)}><td>${E(k.name)}</td><td class="mono">${E(k.prefix)}…</td><td>${E(k.owner)}</td><td class="n">${k.rpm_limit || 'default'}</td><td>${when(k.created_at)}</td><td>${when(k.last_used_at)}</td><td>${k.revoked ? '<span class="chip">revoked</span>' : '<span class="chip ok">active</span>'}</td><td class="c">${k.revoked ? '' : `<button class="btn" data-act="revoke" data-id="${k.id}">Revoke</button>`}</td></tr>`).join('')}</table></div>` : empty('No keys yet.')}`;
   $('#keyForm').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
     const body = { name: f.name }; if (f.person_id) body.person_id = +f.person_id; if (f.rpm_limit) body.rpm_limit = +f.rpm_limit;
     try { const r = await api('/api/keys', { method: 'POST', body }); await R.keys();
@@ -290,7 +295,7 @@ r = client.chat.completions.create(
 )
 print(r.choices[0].message.content)</pre>
   <h2>3. Tag the kind of work</h2><p>Send <span class="mono">X-Kestrel-Task</span> with one of: ${S.scope.task_types.map(t => `<span class="chip">${E(t)}</span>`).join(' ')}. Tags power the "kind of work" charts, ROI per task and Scout's checks for simple work sent to frontier models.</p>
-  <h2>Models you can call now</h2>${cat.length ? `<div class="tw"><table><tr><th>Model</th><th>Provider</th><th>Tier</th><th class="n">Input $/M</th><th class="n">Output $/M</th></tr>${cat.map(m => `<tr><td class="mono">${E(m.model)}</td><td>${E(m.provider)}</td><td><span class="chip">${E(m.tier)}</span></td><td class="n">${m.input_per_m.toFixed(2)}</td><td class="n">${m.output_per_m.toFixed(2)}</td></tr>`).join('')}</table></div>` : empty('No provider keys configured on the server yet.')}
+  <h2>Models you can call now</h2>${cat.length ? `<div class="tw"><table><tr><th>Model</th><th>Provider</th><th>Tier</th><th class="n">Input $/M</th><th class="n">Output $/M</th></tr>${cat.map(m => `<tr${dr('model', m.model)}><td class="mono">${E(m.model)}</td><td>${E(m.provider)}</td><td><span class="chip">${E(m.tier)}</span></td><td class="n">${m.input_per_m.toFixed(2)}</td><td class="n">${m.output_per_m.toFixed(2)}</td></tr>`).join('')}</table></div>` : empty('No provider keys configured on the server yet.')}
   <p class="note">Streaming (<span class="mono">"stream": true</span>) works for every provider. Errors use OpenAI's error format: 402 means the department's hard budget cap is used, 403 a policy block, 429 the key's rate limit.</p>`;
 });
 
@@ -331,7 +336,7 @@ R.directory = () => guard($('#dirBody'), async () => {
   const admin = ADMIN(S.me.role);
   $('#dirBody').innerHTML = `${admin ? `<div class="row end">${S.me.role === 'owner' ? '<button class="btn" data-act="addCompany">Add company</button>' : ''}<button class="btn" data-act="addDept">Add department</button><button class="btn primary" data-act="addPerson">Add person</button></div>` : ''}
   <div class="tw"><table><tr><th>Name</th><th>Department</th><th>Role</th><th>Sign-in</th><th>Last sign-in</th><th>Status</th>${admin ? '<th></th>' : ''}</tr>
-  ${ppl.map(p => `<tr><td><b>${E(p.name)}</b><span class="sub">${E(p.email)}${p.title ? ' · ' + E(p.title) : ''}</span></td><td>${E(p.department || '—')}</td><td><span class="chip">${E(p.role.replace('_', ' '))}</span></td><td>${p.can_sign_in ? 'yes' : '<span class="muted">key only</span>'}</td><td>${when(p.last_login_at)}</td><td>${p.active ? '<span class="chip ok">active</span>' : '<span class="chip">inactive</span>'}</td>
+  ${ppl.map(p => `<tr${dr('person', p.id)}><td><b>${E(p.name)}</b><span class="sub">${E(p.email)}${p.title ? ' · ' + E(p.title) : ''}</span></td><td>${E(p.department || '—')}</td><td><span class="chip">${E(p.role.replace('_', ' '))}</span></td><td>${p.can_sign_in ? 'yes' : '<span class="muted">key only</span>'}</td><td>${when(p.last_login_at)}</td><td>${p.active ? '<span class="chip ok">active</span>' : '<span class="chip">inactive</span>'}</td>
   ${admin ? `<td class="c">${p.role === 'owner' ? '' : `<button class="btn" data-act="editPerson" data-p='${E(JSON.stringify(p))}'>Edit</button>`}</td>` : ''}</tr>`).join('')}</table></div>`;
 });
 
@@ -388,6 +393,13 @@ R.settings = () => guard($('#setBody'), async () => {
 // ------------------------------------------------------------------ actions (delegated)
 const A = {
   pickCompany: el => { S.company = +el.dataset.id; S.dept = null; drawScope(); refresh(); },
+  auditRow: async el => {
+    const a = (R.audit.rows || [])[+el.dataset.i]; if (!a) return;
+    const tgt = { person: 'person', key: 'key', build: 'build', department: 'department', company: 'company' }[a.target_type];
+    const v = await dialog(a.action, `<dl class="drill-dl"><dt>When</dt><dd>${E(new Date(a.ts).toLocaleString())}</dd><dt>Who</dt><dd>${E(a.actor)}</dd><dt>Action</dt><dd>${E(a.action)}</dd>
+      <dt>Target</dt><dd>${E(a.target_type)} ${E(a.target_id)}</dd><dt>From</dt><dd>${E(a.ip || '—')}</dd></dl><pre class="code">${E(JSON.stringify(a.detail || {}, null, 2))}</pre>`, tgt && a.target_id ? `Open the ${a.target_type}` : 'Close');
+    if (v && tgt && a.target_id) { if (tgt === 'build') { S.build = +a.target_id; S.shell.show('studio'); } else K.drill(tgt, a.target_id); }
+  },
   openCompany: el => { if (S.me.role === 'owner') { S.company = +el.dataset.id; S.dept = null; drawScope(); } S.shell.show('scout'); },
   openRoi: el => { if (S.me.role === 'owner') S.company = +el.dataset.c; S.dept = +el.dataset.id; drawScope(); S.shell.show('roi'); },
   async budget(el) {
@@ -586,6 +598,6 @@ async function boot() {
 function showDemoAccounts(lines) {
   dialog('Demo fleet loaded', `<p>Sample companies with 60 days of simulated usage are loaded, including Harbor &amp; Pine, a company struggling to adopt AI that the crew is already helping. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');
 }
-window.K = { R, A, S, api, E, $, toast, dialog, guard, money, num, tok, when, kpi, empty, meter, stage, sev, deptsOf, drawScope, loadScope, PAGE_OK: p => PAGE_OK(p) };
+window.K = { dr, R, A, S, api, E, $, toast, dialog, guard, money, num, tok, when, kpi, empty, meter, stage, sev, deptsOf, drawScope, loadScope, PAGE_OK: p => PAGE_OK(p) };
 boot();
 })();

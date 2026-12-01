@@ -25,9 +25,9 @@ ADMINS = ("owner", "company_admin")
 def _admin_company(pr: Principal, company_id: int | None = None) -> int:
     if pr.role not in ADMINS:
         raise HTTPException(403, "Company admins only")
-    cid = company_id if (company_id and pr.is_owner) else pr.person.company_id
+    cid = (company_id or pr.scope_company) if pr.is_owner else pr.person.company_id
     if not cid:
-        raise HTTPException(400, "Pick a company (owners) or join one")
+        raise HTTPException(400, "Pick a company in the company menu at the top first")
     return cid
 
 
@@ -137,8 +137,13 @@ def shadow_view(days: int = 30, company_id: int | None = None, pr: Principal = D
             ShadowHit.company_id == cid, ShadowHit.tool == t["tool"], ShadowHit.day >= since)
             .group_by(ShadowHit.client).order_by(func.sum(ShadowHit.hits).desc()).limit(5)).all()
         t["top_clients"] = [{"client": c, "hits": int(h)} for c, h in top]
-    daily = [{"day": d, "hits": int(h)} for d, h in db.execute(select(ShadowHit.day, func.sum(ShadowHit.hits)).where(
-        ShadowHit.company_id == cid, ShadowHit.day >= since).group_by(ShadowHit.day).order_by(ShadowHit.day))]
+    per = {}
+    for d, tool, h in db.execute(select(ShadowHit.day, ShadowHit.tool, func.sum(ShadowHit.hits)).where(
+            ShadowHit.company_id == cid, ShadowHit.day >= since).group_by(ShadowHit.day, ShadowHit.tool)):
+        x = per.setdefault(d, {"day": d, "hits": 0, "tools": {}})
+        x["hits"] += int(h)
+        x["tools"][tool] = int(h)
+    daily = [per[d] for d in sorted(per)]
     return {"tools": sorted(tools, key=lambda t: -t["hits"]), "daily": daily, "known_tools": len(set(shadow.AI_DOMAINS.values()))}
 
 
@@ -230,7 +235,7 @@ async def ingest_push(request: Request, db: DB = Depends(get_db)):
 def compliance_view(days: int = 30, company_id: int | None = None, pr: Principal = Depends(current), db: DB = Depends(get_db)):
     if pr.role not in ("owner", "company_admin", "analyst"):
         raise HTTPException(403, "Admins and analysts only")
-    cid = company_id if (company_id and pr.is_owner) else pr.person.company_id
+    cid = (company_id or pr.scope_company) if pr.is_owner else pr.person.company_id
     since = utcnow() - timedelta(days=max(1, min(days, 365)))
     q = select(ComplianceEvent).where(ComplianceEvent.ts >= since)
     if cid:
@@ -246,7 +251,7 @@ def compliance_view(days: int = 30, company_id: int | None = None, pr: Principal
         by_action[e.action] = by_action.get(e.action, 0) + 1
     pol = db.scalar(select(Policy).where(Policy.company_id == cid)) if cid else None
     return {"mode": pol.pii_mode if pol else "log", "total": len(rows), "kinds": kinds, "by_department": by_dept, "by_action": by_action,
-            "recent": [{"ts": e.ts.isoformat(), "department": depts.get(e.department_id, ""), "platform": e.platform, "model": e.model,
+            "recent": [{"ts": e.ts.isoformat(), "department": depts.get(e.department_id, ""), "department_id": e.department_id, "platform": e.platform, "model": e.model,
                         "kinds": e.kinds, "action": e.action} for e in rows[:100]]}
 
 

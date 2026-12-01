@@ -3,7 +3,7 @@
    Uses window.K helpers. Strict CSP: no inline handlers. */
 (function () {
 'use strict';
-const { R, A, S, api, E, $, toast, dialog, guard, when, kpi, empty } = window.K;
+const { R, A, S, api, E, $, toast, dialog, guard, when, kpi, empty, dr } = window.K;
 const md = t => (typeof window.K.md === 'function' ? window.K.md(t) : E(t || '').replace(/\n/g, '<br>'));
 const ADMIN = () => ['owner', 'company_admin'].includes(S.me.role);
 const LEAD = () => ['owner', 'company_admin', 'dept_head'].includes(S.me.role);
@@ -223,7 +223,7 @@ R.academy = () => guard($('#acBody'), async () => {
       <p class="small muted">Level ${x.level} · ${x.minutes} min${x.hands_on ? ' · hands-on' : ''}</p>
       <p class="small"><span class="chip ${x.status === 'passed' ? 'ok' : x.status === 'started' ? 'warn' : ''}">${x.status === 'new' ? 'not started' : E(x.status)}</span>${x.score != null && x.status !== 'passed' && x.score > 0 ? ` best ${Math.round(x.score * 100)}%` : ''}</p></a>`).join('')}</div>`).join('')}
   ${team ? `<h2>Your teams</h2><div class="tw"><table><tr><th>Department</th><th class="n">People</th><th class="n">Learning</th><th class="n">Lessons passed</th><th class="n">Certificates</th><th>Not started yet</th></tr>
-    ${team.departments.map(d => `<tr><td>${E(d.department)}</td><td class="n">${d.people}</td><td class="n">${d.learner_pct}%</td><td class="n">${d.lessons_passed}</td><td class="n">${d.certificates}</td><td class="small">${d.not_started ? E(d.not_started.slice(0, 6).join(', ')) + (d.not_started.length > 6 ? ` +${d.not_started.length - 6}` : '') : '—'}</td></tr>`).join('')}</table></div>
+    ${team.departments.map(d => `<tr${dr('department', d.department_id)}><td>${E(d.department)}</td><td class="n">${d.people}</td><td class="n">${d.learner_pct}%</td><td class="n">${d.lessons_passed}</td><td class="n">${d.certificates}</td><td class="small">${d.not_started ? E(d.not_started.slice(0, 6).join(', ')) + (d.not_started.length > 6 ? ` +${d.not_started.length - 6}` : '') : '—'}</td></tr>`).join('')}</table></div>
     <p class="note">Shown so you can offer help, not to rank anyone. The Coach recognises people who finish in their team's channel.</p>` : ''}`;
 });
 async function drawLesson(id) {
