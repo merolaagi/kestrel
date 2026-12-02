@@ -15,7 +15,8 @@ const sandbox = require('./sandbox');
 const DEFAULT_SERVER = process.env.KESTREL_SERVER || 'https://kestrel.fueldeskpro.com';
 const CFG_FILE = () => path.join(app.getPath('userData'), 'config.json');
 let cfg = { server: '', paneWidth: 0.42, folders: [] };
-let win = null, appView = null, barView = null, pageView = null, sbView = null, tray = null, tab = 'browser';
+let win = null, appView = null, barView = null, pageView = null, sbView = null, divView = null, tray = null, tab = 'browser', dragging = false;
+const DIV = 6, MIN_APP = 520, MIN_PANE = 360;
 let paneOpen = false, status = { connected: false, user: '' }, setupMode = false;
 
 function loadCfg() { try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG_FILE(), 'utf8')) }; } catch { /* first run */ } if (process.env.KESTREL_SERVER) cfg.server = process.env.KESTREL_SERVER; }
@@ -29,8 +30,9 @@ app.setName('Kestrel');
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
-  const pw = paneOpen && !setupMode ? Math.max(360, Math.round(w * cfg.paneWidth)) : 0, bar = 44;
+  const pw = paneOpen && !setupMode ? Math.min(Math.max(MIN_PANE, Math.round(w * cfg.paneWidth)), Math.max(MIN_PANE, w - MIN_APP)) : 0, bar = 44;
   appView.setBounds({ x: 0, y: 0, width: w - pw, height: h });
+  if (divView && !dragging) { divView.setBounds(pw ? { x: w - pw - DIV / 2, y: 0, width: DIV, height: h } : { x: 0, y: 0, width: 0, height: 0 }); divView.setVisible(!!pw); }
   const none = { x: 0, y: 0, width: 0, height: 0 }, body = { x: w - pw, y: bar, width: pw, height: h - bar };
   barView.setBounds(pw ? { x: w - pw, y: 0, width: pw, height: bar } : none);
   pageView.setBounds(pw && tab === 'browser' ? body : none); sbView.setBounds(pw && tab === 'sandbox' ? body : none);
@@ -58,7 +60,10 @@ function createWindow() {
   barView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'toolbar-preload.js'), contextIsolation: true, sandbox: true } });
   pageView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:kestrel-test-browser' } });
   sbView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'sandbox-preload.js'), contextIsolation: true, sandbox: true } });
-  for (const v of [appView, barView, pageView, sbView]) win.contentView.addChildView(v);
+  divView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'divider-preload.js'), contextIsolation: true, sandbox: true } });
+  divView.setBackgroundColor('#00000000');
+  for (const v of [appView, barView, pageView, sbView, divView]) win.contentView.addChildView(v);
+  divView.webContents.loadFile(path.join(__dirname, 'divider.html'));
   sbView.webContents.loadFile(path.join(__dirname, 'sandbox.html'));
   sandbox.on(ev => { if (sbView && !sbView.webContents.isDestroyed()) sbView.webContents.send('sb:event', ev); });
   barView.webContents.loadFile(path.join(__dirname, 'toolbar.html'));
@@ -152,6 +157,25 @@ ipcMain.on('bar:cmd', (e, cmd, arg) => {
   else if (cmd === 'tab' && ['browser', 'sandbox'].includes(arg)) setPane(true, arg);
   else if (cmd === 'clear') session.fromPartition('persist:kestrel-test-browser').clearStorageData().then(() => notify({ title: 'Test browser cleared', body: 'Cookies and sign-ins in the test browser were removed.' }));
 });
+// the line between Kestrel and the side panel: drag to resize, double-click to reset.
+// While dragging, the divider view covers the whole window so it keeps getting the pointer over the other views.
+ipcMain.on('div:start', e => {
+  if (!divView || e.sender !== divView.webContents || !paneOpen) return;
+  dragging = true; const [w, h] = win.getContentSize();
+  win.contentView.addChildView(divView); divView.setBounds({ x: 0, y: 0, width: w, height: h });
+  divView.webContents.send('div:mode', 'drag');
+});
+ipcMain.on('div:move', (e, x) => {
+  if (!dragging || e.sender !== divView.webContents) return;
+  const [w] = win.getContentSize();
+  cfg.paneWidth = Math.min(Math.max((w - x) / w, MIN_PANE / w), Math.max(MIN_PANE, w - MIN_APP) / w);
+  layout();
+});
+ipcMain.on('div:end', e => {
+  if (!dragging || e.sender !== divView.webContents) return;
+  dragging = false; saveCfg(); layout(); divView.webContents.send('div:mode', 'line');
+});
+ipcMain.on('div:reset', e => { if (divView && e.sender === divView.webContents) { cfg.paneWidth = 0.42; saveCfg(); layout(); } });
 ipcMain.handle('bar:state', () => ({ open: paneOpen, ...pageState() }));
 // the Sandbox tab
 const fromSb = e => sbView && e.sender === sbView.webContents;

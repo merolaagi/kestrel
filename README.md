@@ -289,6 +289,8 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.10.2:** Kestrel Desktop: a draggable line between Kestrel and the side panel. Drag it to resize; double-click it to reset. The width is remembered.
+
 - **2.10.1:**
   - Test browser and Sandbox are listed under Studio in the left panel.
   - In Kestrel Desktop they open its side panel. In a web browser they explain how to get the app.
