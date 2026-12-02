@@ -10,6 +10,7 @@ if (ORIGIN && location.origin === ORIGIN) {
     run: (op, args) => ipcRenderer.invoke('kd:run', String(op), args || {}),
     notify: n => ipcRenderer.send('kd:notify', { title: String(n.title || ''), body: String(n.body || ''), go: String(n.go || '') }),
     status: s => ipcRenderer.send('kd:status', { connected: !!s.connected, user: String(s.user || '') }),
+    pane: which => ipcRenderer.send('kd:pane', String(which || 'browser')),
     onNavigate: cb => ipcRenderer.on('navigate', (_e, go) => cb(String(go))),
   });
 }

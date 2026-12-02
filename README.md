@@ -289,6 +289,10 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.10.1:**
+  - Test browser and Sandbox are listed under Studio in the left panel.
+  - In Kestrel Desktop they open its side panel. In a web browser they explain how to get the app.
+
 - **2.10.0:**
   - Cleaner layout. Studio is home in the left rail.
   - The other sections (Together, Overview, Departments, Governance, Gateway, Admin, your account, sign out) moved into the menu under your name at the top right, like GitHub. Each section lists its pages there.

@@ -1,7 +1,7 @@
 {
   "name": "kestrel-desktop",
   "productName": "Kestrel",
-  "version": "2.10.0",
+  "version": "2.10.1",
   "description": "Kestrel Desktop: your Kestrel server in its own window, with a test browser agents can drive.",
   "main": "src/main.js",
   "author": "Merolaagi",

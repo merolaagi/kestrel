@@ -7,6 +7,24 @@
 'use strict';
 const K = window.K, D = window.kestrelDesktop;
 K.desktop = { on: false, app: !!D };
+
+// Test browser and Sandbox under Studio in the left panel: in the desktop app they open its side panel on the right;
+// in an ordinary browser they explain where to get them.
+function railItems() {
+  const swarm = document.querySelector('.ink-nav [data-page="swarm"]');
+  if (!swarm || document.getElementById('railBrowser')) return;
+  const ico = n => (window.Ink && Ink.icon ? Ink.icon(n) : '');
+  swarm.insertAdjacentHTML('afterend', `<a href="#" id="railBrowser" class="rail-desk" data-grp="${swarm.dataset.grp}">${ico('world')}Test browser</a><a href="#" id="railSandbox" class="rail-desk" data-grp="${swarm.dataset.grp}">${ico('lab')}Sandbox</a>`);
+  const go = which => e => {
+    e.preventDefault();
+    if (D) return D.pane(which);
+    K.dialog(which === 'sandbox' ? 'Sandbox' : 'Test browser', `<p>The ${which === 'sandbox' ? 'sandbox (a throwaway Linux machine per agent run)' : 'test browser that agents drive'} lives in <b>Kestrel Desktop</b>, the Mac app, in its side panel on the right.</p>
+      <p>Build it once on the Mac: <code>cd ~/Sites/kestrel/desktop &amp;&amp; npm install &amp;&amp; npm run dist</code>, then copy <code>dist/mac-arm64/Kestrel.app</code> to Applications and open it. Agents with a Test browser or Linux sandbox block then run their steps there.</p>`, 'OK');
+  };
+  document.getElementById('railBrowser').onclick = go('browser');
+  document.getElementById('railSandbox').onclick = go('sandbox');
+}
+const railTick = setInterval(() => { if (K.S.shell) { railItems(); clearInterval(railTick); } }, 500);
 if (!D) return;
 document.documentElement.classList.add('in-desktop');
 let running = false, fails = 0;

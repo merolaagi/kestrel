@@ -399,3 +399,5 @@ tr.filt>td{background:var(--sel-bg,#f7e9cc);font-weight:600}
 .um-sep{height:1px;background:var(--line,#e6e6e3);margin:6px 4px}
 .rail-home{display:block;font-size:13px;color:var(--muted,#6e6e6e);text-decoration:none;padding:4px 14px 10px}
 .rail-home:hover{color:var(--accent,#b07a1e)}.rail-home[hidden]{display:none}
+.away-from-home .ink-nav .rail-desk{display:none}
+.ink-nav .rail-desk{opacity:.92}

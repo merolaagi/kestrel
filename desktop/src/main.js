@@ -128,6 +128,7 @@ ipcMain.handle('kd:run', async (e, op, args) => {
   barView.webContents.send('agent', { op, at: Date.now() });
   return r;
 });
+ipcMain.on('kd:pane', (e, which) => { if (fromApp(e)) setPane(true, which === 'sandbox' ? 'sandbox' : 'browser'); });
 ipcMain.on('kd:notify', (e, n) => { if (fromApp(e)) notify(n || {}); });
 ipcMain.on('kd:status', (e, s) => { if (fromApp(e)) { status = s || status; updateTray(); } });
 // setup screen
