@@ -580,7 +580,8 @@ async function boot() {
   $('#login').hidden = true; $('#app').hidden = false;
   if (S.me.role !== 'owner') S.company = S.me.company ? S.me.company.id : null;
   if (['dept_head', 'member'].includes(S.me.role)) S.dept = S.me.department ? S.me.department.id : null;
-  $('#whoBtn').textContent = S.me.name.split(' ')[0] + ' · ' + S.me.role.replace('_', ' ');
+  $('#whoBtn').innerHTML = `<span class="av">${E(S.me.name.trim().charAt(0).toUpperCase())}</span><span class="nm">${E(S.me.name.split(' ')[0])}</span><span class="caret">▾</span>`;
+  $('#whoBtn').title = `${S.me.name} · ${S.me.role.replace('_', ' ')}`;
   document.querySelectorAll('.ink-nav [data-page]').forEach(a => { if (!PAGE_OK(a.dataset.page)) a.remove(); });
   [...document.querySelectorAll('.ink-nav .grp')].forEach(g => { const n = g.nextElementSibling; if (!n || n.classList.contains('grp')) g.remove(); });
   document.querySelectorAll('.ink-main section[data-page]').forEach(s => { if (!PAGE_OK(s.dataset.page)) s.remove(); });
@@ -588,13 +589,70 @@ async function boot() {
   if (!location.hash && S.me.role === 'owner' && !S.scope.companies.length) location.hash = 'settings';
   if (!location.hash) location.hash = 'engine';
   S.shell = Ink.shell({ storageKey: 'kestrel', searchPlaceholder: 'Search pages and departments',
-    onShow: p => { S.page = p; if (R[p]) R[p](); Bystander.nudges(); },
+    onShow: p => { S.page = p; if (R[p]) R[p](); Bystander.nudges(); if (Nav.ready) Nav.mark(p); },
     search: async qv => deptsOf(S.company).filter(d => d.name.toLowerCase().includes(qv)).slice(0, 5)
       .map(d => ({ title: d.name, sub: 'Department' + (d.company ? ' · ' + d.company : ''), go: () => { S.dept = d.id; drawScope(); S.shell.show('roi'); } })) });
+  Nav.init();
   if (S.me.must_enroll_2fa) { setTimeout(() => toast('Your company requires two-factor sign-in. Turn it on under Account.', true), 400); if (location.hash === '#engine') S.shell.show('account'); }
   let demo = null; try { demo = JSON.parse(sessionStorage.getItem('kestrel.demo') || 'null'); sessionStorage.removeItem('kestrel.demo'); } catch (_) { /* ignore */ }
   if (demo) showDemoAccounts(demo);
 }
+/* Studio is home: the rail shows Studio's pages. Every other section lives in the menu under your name (top right),
+   the way GitHub keeps its account pages; opening one shows that section's pages in the rail with a way back to Studio. */
+const Nav = {
+  HOME: 'Studio',
+  DESC: { Together: 'Sync, channels and the Academy', Overview: 'Fleet, spend, models and your own usage', Departments: 'Departments, ROI goals and people',
+    Governance: 'Scout, findings, FinOps, compliance, shadow AI and audit', Gateway: 'Keys, policies, connectors and imports', Admin: 'Directory, integrations and settings' },
+  groups() {
+    const out = []; let cur = null;
+    [...document.querySelectorAll('.ink-nav > *')].forEach(el => {
+      if (el.classList.contains('grp')) { cur = { name: el.textContent.trim(), pages: [] }; out.push(cur); }
+      else if (el.dataset && el.dataset.page && cur) cur.pages.push({ page: el.dataset.page, label: el.textContent.trim() });
+    });
+    return out.filter(g => g.pages.length);
+  },
+  init() {
+    const rail = $('.ink-nav');
+    if (!$('#railHome')) rail.insertAdjacentHTML('afterbegin', '<a href="#engine" id="railHome" class="rail-home" hidden>‹ Back to Studio</a>');
+    $('#railHome').onclick = e => { e.preventDefault(); S.shell.show('engine'); };
+    const b = $('#whoBtn');
+    b.onclick = e => { e.stopPropagation(); Nav.open(!$('#userMenu') || $('#userMenu').hidden); };
+    document.addEventListener('click', e => { const m = $('#userMenu'); if (m && !m.hidden && !m.contains(e.target)) Nav.open(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#userMenu') && !$('#userMenu').hidden) { Nav.open(false); b.focus(); } });
+    Nav.ready = true; Nav.mark(S.page);
+    dispatchEvent(new Event('resize'));
+  },
+  mark(page) {
+    const g = Nav.groups().find(x => x.pages.some(p => p.page === page));
+    const away = g && g.name !== Nav.HOME;
+    $('#railHome').hidden = !away;
+    document.documentElement.classList.toggle('away-from-home', !!away);
+  },
+  open(on) {
+    let m = $('#userMenu');
+    if (!m) { m = document.createElement('div'); m.id = 'userMenu'; m.className = 'user-menu'; m.setAttribute('role', 'menu'); m.hidden = true; document.body.append(m); }
+    $('#whoBtn').setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (!on) { m.hidden = true; return; }
+    const cur = Nav.groups().find(x => x.pages.some(p => p.page === S.page));
+    const me = S.me, co = me.company ? me.company.name : (me.role === 'owner' ? 'All companies' : '');
+    m.innerHTML = `<div class="um-me"><span class="av big">${E(me.name.trim().charAt(0).toUpperCase())}</span><div><b>${E(me.name)}</b><span>${E(me.email)}</span><span>${E(me.role.replace('_', ' '))}${co ? ' · ' + E(co) : ''}</span></div></div>
+      <a href="#engine" class="um-row${cur && cur.name === Nav.HOME ? ' on' : ''}" data-p="engine" role="menuitem"><b>Studio</b><span>Build, run and reuse agents, workflows and apps</span></a>
+      ${Nav.groups().filter(g => g.name !== Nav.HOME && g.name !== 'Admin').map(g => Nav.row(g, cur)).join('')}
+      <div class="um-sep"></div>
+      ${Nav.groups().filter(g => g.name === 'Admin').map(g => Nav.row(g, cur)).join('')}
+      <a href="#account" class="um-row small" data-p="account" role="menuitem"><b>Your account</b><span>Profile, password, two-factor sign-in</span></a>
+      <button class="um-row small" data-act="logout" role="menuitem"><b>Sign out</b></button>`;
+    m.querySelectorAll('[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); Nav.open(false); S.shell.show(a.dataset.p); });
+    m.hidden = false;
+    const r = $('#whoBtn').getBoundingClientRect();
+    m.style.top = (r.bottom + 6) + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px';
+    (m.querySelector('.um-row.on') || m.querySelector('.um-row')).focus();
+  },
+  row(g, cur) {
+    return `<div class="um-grp${cur && cur.name === g.name ? ' on' : ''}"><a href="#${g.pages[0].page}" class="um-row" data-p="${g.pages[0].page}" role="menuitem"><b>${E(g.name)}</b><span>${E(Nav.DESC[g.name] || '')}</span></a>
+      <div class="um-pages">${g.pages.map(p => `<a href="#${p.page}" data-p="${p.page}" class="${S.page === p.page ? 'on' : ''}">${E(p.label)}</a>`).join('')}</div></div>`;
+  },
+};
 function showDemoAccounts(lines) {
   dialog('Demo fleet loaded', `<p>Sample companies with 60 days of simulated usage are loaded, including Harbor &amp; Pine, a company struggling to adopt AI that the crew is already helping. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');
 }

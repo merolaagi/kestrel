@@ -48,7 +48,7 @@ function pageState() {
 
 function createWindow() {
   win = new BaseWindow({ width: 1440, height: 920, minWidth: 900, minHeight: 600, title: 'Kestrel', show: false,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default', backgroundColor: '#f6f6f4',
+    titleBarStyle: 'default', backgroundColor: '#f6f6f4',
     icon: path.join(__dirname, 'icon.png') });
 
   // the Kestrel app

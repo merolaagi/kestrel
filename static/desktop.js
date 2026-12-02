@@ -27,7 +27,6 @@ async function handle(job) {
 async function loop() {
   if (running) return; running = true;
   const info = await D.info().catch(() => ({}));
-  if (String(info.platform || '').startsWith('darwin')) document.documentElement.classList.add('in-desktop-mac');
   const qs = new URLSearchParams({ name: info.name || 'Kestrel Desktop', version: info.version || '', platform: info.platform || '' });
   let first = true;
   while (K.S.me) {

@@ -289,6 +289,12 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.10.0:**
+  - Cleaner layout. Studio is home in the left rail.
+  - The other sections (Together, Overview, Departments, Governance, Gateway, Admin, your account, sign out) moved into the menu under your name at the top right, like GitHub. Each section lists its pages there.
+  - Opening a section shows its pages in the rail, with "Back to Studio".
+  - Kestrel Desktop uses the standard Mac title bar, so the window buttons no longer sit on the logo.
+
 - **2.9.0:**
   - Linux sandbox block: a throwaway machine per run on the runner's computer (Apple container, Docker, OrbStack, Colima or Podman).
   - Read-only shared folders, network none or an allowlist proxy.

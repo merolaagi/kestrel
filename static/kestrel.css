@@ -378,6 +378,24 @@ tr.filt>td{background:var(--sel-bg,#f7e9cc);font-weight:600}
 .run-shot{display:block;max-width:420px;width:100%;border:1px solid var(--line,#e6e6e3);border-radius:6px;margin:6px 0}
 .desk-chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted,#6e6e6e)}
 .desk-chip i{width:8px;height:8px;border-radius:50%;background:#9ca3af}.desk-chip.on i{background:#2e9d5b}
-/* inside Kestrel Desktop on a Mac: room for the window buttons, and the header drags the window */
-.in-desktop-mac .ink-header{padding-left:84px;-webkit-app-region:drag}
-.in-desktop-mac .ink-header :is(button,select,input,a,.ink-search,#deskChip){-webkit-app-region:no-drag}
+
+/* v2.10: Studio is home. Other sections live in the menu under your name (top right). */
+.ink-header .ink-tabs{display:none}
+.ink-header #whoBtn.who{display:inline-flex;flex-direction:row;align-items:center;gap:7px;padding:3px 10px 3px 3px;border-radius:20px;height:auto;white-space:nowrap}
+.av{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--sel-bg,#f7e9cc);color:var(--sel-ink,#7a520a);font-weight:700;font-size:13px;flex:none}
+.av.big{width:40px;height:40px;font-size:17px}
+#whoBtn .caret{font-size:10px;color:var(--muted,#6e6e6e)}
+.user-menu{position:fixed;z-index:80;width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 80px);overflow:auto;background:var(--panel,#fff);border:1px solid var(--line,#e6e6e3);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.14);padding:6px}
+.um-me{display:flex;gap:12px;align-items:center;padding:10px 10px 12px;border-bottom:1px solid var(--line,#e6e6e3);margin-bottom:4px}
+.um-me div{display:flex;flex-direction:column;min-width:0}.um-me span{font-size:12.5px;color:var(--muted,#6e6e6e);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.um-row{display:flex;flex-direction:column;gap:1px;width:100%;box-sizing:border-box;text-align:left;padding:8px 10px;border-radius:8px;border:0;background:none;font:inherit;color:var(--ink,#262626);text-decoration:none;cursor:pointer}
+.um-row b{font-weight:600;font-size:14px}.um-row span{font-size:12.5px;color:var(--muted,#6e6e6e)}
+.um-row:hover,.um-row:focus-visible{background:var(--panel2,#f6f6f4);outline:none}
+.um-row.on b,.um-grp.on>.um-row b{color:var(--sel-ink,#7a520a)}
+.um-row.small{padding:7px 10px}.um-row.small b{font-weight:500;font-size:13.5px}
+.um-pages{display:flex;flex-wrap:wrap;gap:2px 4px;padding:0 6px 6px}
+.um-pages a{font-size:12.5px;color:var(--muted,#6e6e6e);text-decoration:none;padding:2px 6px;border-radius:6px}
+.um-pages a:hover{background:var(--panel2,#f6f6f4);color:var(--ink,#262626)}.um-pages a.on{color:var(--sel-ink,#7a520a);background:var(--sel-bg,#f7e9cc)}
+.um-sep{height:1px;background:var(--line,#e6e6e3);margin:6px 4px}
+.rail-home{display:block;font-size:13px;color:var(--muted,#6e6e6e);text-decoration:none;padding:4px 14px 10px}
+.rail-home:hover{color:var(--accent,#b07a1e)}.rail-home[hidden]{display:none}
