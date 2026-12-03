@@ -125,6 +125,10 @@ async def lifespan(app: FastAPI):
     yield
     if task:
         task.cancel()
+    from .desktop import HUB      # let desktop long-polls return now, so shutdown does not wait on them
+    for d in HUB.values():
+        if d.wake:
+            d.wake.set()
 
 
 def create_app() -> FastAPI:

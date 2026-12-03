@@ -289,6 +289,10 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.11.1:**
+  - Restarts can't hang any more: shutdown is limited to 8 seconds, desktop long-polls are released on shutdown, and `serve.sh` and `install-launchd.sh` force-stop an old Kestrel that won't exit.
+  - This fixes "Bad gateway" after an update.
+
 - **2.11.0:**
   - **Sidebar like the Claude app, no top bar.** From top to bottom:
     - New chat, which opens to Build, Chat, Talk to an agent and Tutor

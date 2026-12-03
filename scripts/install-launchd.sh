@@ -32,7 +32,8 @@ plutil -lint "$PLIST" >/dev/null || { echo "The LaunchAgent file is invalid: $PL
 echo "== stopping any old Kestrel"
 launchctl bootout "gui/$UIDN/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
 pkill -f "uvicorn app.main:app" 2>/dev/null || true
-sleep 2
+for i in $(seq 1 10); do pgrep -f "uvicorn app.main:app" >/dev/null || break; sleep 1; done
+if pgrep -f "uvicorn app.main:app" >/dev/null; then echo "  an old Kestrel would not stop; forcing it"; pkill -9 -f "uvicorn app.main:app" || true; sleep 1; fi
 
 echo "== starting $LABEL"
 echo "---- $(date) install-launchd" >> "$LOG"
