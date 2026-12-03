@@ -11,7 +11,7 @@ from collections import defaultdict
 from .runner import BLOCKS, CHANGES, attaches
 
 UNTRUSTED = {"web_search": "web search results", "web_fetch": "web pages", "knowledge": "documents",
-             "mcp": "an MCP server's output", "browser": "pages in the test browser", "sandbox": "output of programs in the sandbox", "http": "API responses"}
+             "mcp": "an MCP server's output", "browser": "pages in the test browser", "sandbox": "output of programs in the sandbox", "files": "files from the Files library", "http": "API responses"}
 
 
 def _writes(a: dict) -> bool:

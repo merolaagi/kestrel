@@ -51,6 +51,19 @@ DEFS: list[Def] = [
         help="Local models, e.g. http://127.0.0.1:11434. Leave blank to turn off."),
     Def("brave_api_key", "Brave Search API key", "Providers", "secret", env="BRAVE_API_KEY",
         help="Web search for agents. Without it, agents search DuckDuckGo (no key, lower limits)."),
+    # File sources (one OAuth app per server; people connect their own accounts from the Files page)
+    Def("gdrive_client_id", "Google Drive client ID", "File sources", "str", env="KESTREL_GDRIVE_CLIENT_ID",
+        help="Google Cloud console › Credentials › OAuth client ID (Web). Redirect: <this site>/api/sources/gdrive/callback."),
+    Def("gdrive_client_secret", "Google Drive client secret", "File sources", "secret", env="KESTREL_GDRIVE_CLIENT_SECRET"),
+    Def("onedrive_client_id", "OneDrive / SharePoint client ID", "File sources", "str", env="KESTREL_ONEDRIVE_CLIENT_ID",
+        help="Azure portal › App registrations. Redirect: <this site>/api/sources/onedrive/callback."),
+    Def("onedrive_client_secret", "OneDrive / SharePoint client secret", "File sources", "secret", env="KESTREL_ONEDRIVE_CLIENT_SECRET"),
+    Def("dropbox_client_id", "Dropbox app key", "File sources", "str", env="KESTREL_DROPBOX_CLIENT_ID",
+        help="dropbox.com/developers/apps. Redirect: <this site>/api/sources/dropbox/callback."),
+    Def("dropbox_client_secret", "Dropbox app secret", "File sources", "secret", env="KESTREL_DROPBOX_CLIENT_SECRET"),
+    Def("box_client_id", "Box client ID", "File sources", "str", env="KESTREL_BOX_CLIENT_ID",
+        help="Box developer console. Redirect: <this site>/api/sources/box/callback."),
+    Def("box_client_secret", "Box client secret", "File sources", "secret", env="KESTREL_BOX_CLIENT_SECRET"),
     # Voice
     Def("stt_url", "Speech-to-text address", "Voice", "url", "", env="KESTREL_STT_URL",
         help="An OpenAI-compatible transcription endpoint base, e.g. https://api.openai.com/v1 or a local Whisper server "

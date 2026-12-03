@@ -9,3 +9,4 @@ pypdf>=4.0
 redis>=5.0
 python-multipart>=0.0.9
 pytest>=8
+openpyxl>=3.1

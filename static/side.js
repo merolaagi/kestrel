@@ -12,7 +12,7 @@ const K = window.K, { S, E, $ } = K;
 const ico = (n, cls = 'ink-i') => (window.Ink && Ink.icon ? Ink.icon(n, cls) : '');
 const store = { get: k => { try { return localStorage.getItem('kestrel.side.' + k); } catch (_) { return null; } },
   set: (k, v) => { try { localStorage.setItem('kestrel.side.' + k, v); } catch (_) { /* private mode */ } } };
-const STUDIO = ['library', 'studio', 'runs', 'knowledge', 'swarm'];
+const STUDIO = ['library', 'studio', 'runs', 'files', 'knowledge', 'swarm'];
 const MODES = [['build', 'Build something', 'Architect drafts an agent, workflow or app', 'idea'], ['chat', 'Chat with a model', 'Any approved model, metered', 'chat'],
   ['agent', 'Talk to an agent', "One of your company's agents", 'brain'], ['tutor', 'Learn with the Tutor', 'How to, is it allowed, what next', 'book']];
 const SECTION_ICON = { Together: 'sync', Overview: 'overview', Departments: 'finance', Governance: 'shield', Gateway: 'plug', Admin: 'settings' };

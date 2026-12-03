@@ -85,9 +85,9 @@ async function drawChat() {
   main.innerHTML = `<div class="eng-head"><div class="seg" id="engMode">${[['build', 'Build'], ['chat', 'Chat'], ['agent', 'Talk to an agent'], ['tutor', 'Tutor']].map(([k, l]) => `<button class="${k === mode ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}</div>
       <span class="eng-title">${c ? E(c.title) : ''}</span>${c ? '<button class="cmp-ico" data-act="delChat" title="Delete this chat" aria-label="Delete this chat"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg></button>' : ''}</div>
     <div class="eng-msgs${c && c.messages.length ? '' : ' empty'}" id="engMsgs">${c && c.messages.length ? c.messages.map(msgHtml).join('') : intro(mode)}</div>
-    <form id="engForm" class="composer">
+    <form id="engForm" class="composer"><div class="att-row" id="engAtt" hidden></div>
       <textarea id="engIn" rows="1" placeholder="${mode === 'build' ? 'Describe a job you want AI to do…' : mode === 'agent' ? 'Message the agent…' : mode === 'tutor' ? 'Ask the Tutor…' : 'How can I help you today?'}" aria-label="Message"></textarea>
-      <div class="cmp-row"><span class="cmp-mode" title="Start a different kind of chat from New chat">${MODE}</span>${picker}<span class="cmp-sp"></span>
+      <div class="cmp-row"><button type="button" class="cmp-ico" id="engPlus" title="Add files: upload, from Files, a link, Google Drive, OneDrive, Dropbox or Box" aria-label="Add files"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><span class="cmp-mode" title="Start a different kind of chat from New chat">${MODE}</span>${picker}<span class="cmp-sp"></span>
         <span class="cmp-rec" id="engRec" hidden><i></i>Listening…</span>
         <button type="button" class="cmp-ico" id="engMic" title="Talk instead of typing" aria-label="Voice input"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
         <button type="submit" class="cmp-send" title="Send (Enter)" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
@@ -97,6 +97,13 @@ async function drawChat() {
   const inp = $('#engIn'), grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(240, inp.scrollHeight) + 'px'; };
   inp.oninput = grow; inp.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   $('#engMic').onclick = () => voice();
+  $('#engPlus').onclick = e => { e.stopPropagation(); K.files.menu($('#engPlus'), list => K.files.attach(list)); };
+  const fm = $('#engForm');
+  fm.ondragover = e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); fm.classList.add('over'); } };
+  fm.ondragleave = () => fm.classList.remove('over');
+  fm.ondrop = async e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); fm.classList.remove('over'); K.files.attach(await K.files.upload(e.dataTransfer.files)); };
+  inp.onpaste = async e => { const fs = [...(e.clipboardData || {}).files || []]; if (fs.length) { e.preventDefault(); K.files.attach(await K.files.upload(fs)); } };
+  K.files.redraw();
   if (!('ontouchstart' in window)) inp.focus();
   const ms = $('#engMsgs'); ms.scrollTop = ms.scrollHeight;
   ms.querySelectorAll('[data-run]').forEach(el => fillRun(el));
@@ -111,7 +118,7 @@ function intro(mode) {
 }
 function msgHtml(m) {
   const meta = m.meta || {};
-  if (m.role === 'user') return `<div class="msg u">${md(m.content)}</div>`;
+  if (m.role === 'user') return `<div class="msg u">${(m.meta && m.meta.files || []).length ? `<div class="att-row">${m.meta.files.map(f => `<a class="att" href="#files" data-go="files" title="Open Files">${f.kind === 'table' ? '▦' : '▤'} ${E(f.name)}</a>`).join('')}</div>` : ''}${md(m.content)}</div>`;
   let extra = '';
   if (meta.echo) extra += `<div class="echo"><b>Echo</b> ${md(meta.echo.replace(/^Echo: /, ''))}<div class="dups">${meta.duplicates.map(d => `<div class="dup"><span>${kindChip(d.kind)} <b>${E(d.name)}</b> <span class="muted small">${E(d.owner)} · ${Math.round(d.score * 100)}% similar · ${d.runs} runs${d.shared.length ? ' · shares: ' + E(d.shared.join(', ')) : ''}</span></span>
       <span><button class="btn" data-go="studio" data-build="${d.id}">Open</button> <button class="btn" data-act="forkBuild" data-id="${d.id}">Fork</button></span></div>`).join('')}</div></div>`;
@@ -171,7 +178,9 @@ async function recordVoice() {
 }
 async function send() {
   stopVoice();
-  const box = $('#engIn'), text = box.value.trim(); if (!text) return;
+  const box = $('#engIn'); let text = box.value.trim(); const files = K.files.attached();
+  if (!text && files.length) text = 'Please look at the attached file' + (files.length > 1 ? 's.' : '.');
+  if (!text) return;
   const mode = (document.querySelector('#engMode .on') || {}).dataset?.mode || 'build';
   const model = $('#engModel') ? $('#engModel').value : '';
   if (mode === 'agent' && !(($('#engAgent') || {}).value)) return toast('Pick an agent first', true);
@@ -180,7 +189,8 @@ async function send() {
     if (!ST.chat) { const c = await api('/api/chats', { method: 'POST', body: { mode, model, build_id: mode === 'agent' ? +$('#engAgent').value : null } }); ST.chat = c.id; }
     const ms = $('#engMsgs'); if (ms.querySelector('.eng-intro')) ms.innerHTML = '';
     ms.insertAdjacentHTML('beforeend', `<div class="msg u">${md(text)}</div><div class="msg a thinking">${mode === 'build' ? 'Architect is thinking…' : 'Thinking…'}</div>`); ms.scrollTop = ms.scrollHeight;
-    await api(`/api/chats/${ST.chat}/messages`, { method: 'POST', body: { content: text, model, mode } });
+    await api(`/api/chats/${ST.chat}/messages`, { method: 'POST', body: { content: text, model, mode, files } });
+    K.files.clear();
     await R.engine();
   } catch (e) { toast(e.message, true); } finally { const b = $('#engIn'); if (b) { b.disabled = false; b.focus(); } }
 }
@@ -525,7 +535,7 @@ R.knowledge = () => guard($('#kbBody'), async () => {
   const docs = k ? await api(`/api/kb/${k.id}/docs`) : [];
   $('#kbBody').innerHTML = `<div class="row">${S.me.role !== 'analyst' ? '<button class="btn primary" data-act="newKb">New knowledge base</button>' : ''}${kbs.map(x => `<button class="btn ${x.id === ST.kb ? 'on' : ''}" data-act="pickKb" data-id="${x.id}">${E(x.name)} <span class="muted small">${x.docs}</span></button>`).join('')}</div>
   ${k ? `<h2>${E(k.name)}</h2><p class="small muted">${E(k.description)} · ${k.visibility} · ${k.chunks} passages</p>
-   <form id="kbUp" class="row"><input type="file" name="files" multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.htm"><button class="btn primary">Upload</button><span class="note">PDF, Word, text, Markdown, CSV, JSON, HTML · 25 MB each</span></form><div id="kbRes"></div>
+   <form id="kbUp" class="row"><input type="file" name="files" multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.html,.htm"><button class="btn primary">Upload</button><span class="note">PDF, Word, text, Markdown, CSV, JSON, HTML · 25 MB each</span><button type="button" class="btn" data-act="kbFromFiles">Add from Files…</button></form><div id="kbRes"></div>
    ${docs.length ? `<div class="tw"><table><tr><th>Document</th><th class="n">Characters</th><th class="n">Passages</th><th>Added</th><th></th></tr>${docs.map(d => `<tr><td>${E(d.filename)}</td><td class="n">${d.chars.toLocaleString()}</td><td class="n">${d.chunks}</td><td>${when(d.at)}</td><td class="c"><button class="btn" data-act="delDoc" data-id="${d.id}">Remove</button></td></tr>`).join('')}</table></div>` : empty('No documents yet.')}
    <h3>Try a search</h3><form id="kbSearch" class="row"><input name="query" placeholder="What would an agent ask?" style="flex:1"><button class="btn">Search</button></form><div id="kbHits"></div>
    <p><button class="btn" data-act="delKb">Delete this knowledge base</button></p>` : empty('Create a knowledge base, upload documents, then attach it to a Model block on the canvas.')}`;
@@ -536,6 +546,11 @@ R.knowledge = () => guard($('#kbBody'), async () => {
 });
 Object.assign(A, {
   pickKb: el => { ST.kb = +el.dataset.id; R.knowledge(); },
+  async kbFromFiles() {
+    const got = await K.files.pick([], 'Add files to this knowledge base'); if (!got || !got.length) return;
+    let n = 0; for (const f of got) { try { await api(`/api/files/${f.id}/to-kb`, { method: 'POST', body: { kb_id: ST.kb } }); n++; } catch (e) { toast(`${f.name}: ${e.message}`, true); } }
+    if (n) toast(`${n} added`); R.knowledge();
+  },
   async newKb() { const v = await dialog('New knowledge base', `<label class="f">Name<input name="name" required minlength="2"></label><label class="f">Description<input name="description"></label><label class="f">Who can use it<select name="visibility"><option value="team">My team</option><option value="company">Whole company</option><option value="private">Only me</option></select></label>`, 'Create');
     if (!v) return; const r = await api('/api/kb', { method: 'POST', body: v }); ST.kb = r.id; R.knowledge(); },
   async delDoc(el) { await api(`/api/kb/${ST.kb}/docs/${el.dataset.id}`, { method: 'DELETE' }); R.knowledge(); },

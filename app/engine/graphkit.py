@@ -10,7 +10,7 @@ from collections import defaultdict
 from .graphrun import CONFIG_TYPES, DEFAULT_BUDGET, TOOL_TYPES, is_config
 from .runner import BLOCKS, CHANGES, TOOL_OF
 
-UNTRUSTED = {"web_search": "web search results", "web_fetch": "web pages", "knowledge": "documents", "mcp": "an MCP server's output", "browser": "pages in the test browser", "sandbox": "output of programs in the sandbox", "http": "API responses"}
+UNTRUSTED = {"web_search": "web search results", "web_fetch": "web pages", "knowledge": "documents", "mcp": "an MCP server's output", "browser": "pages in the test browser", "sandbox": "output of programs in the sandbox", "files": "files from the Files library", "http": "API responses"}
 
 
 def _label(n):
@@ -126,7 +126,7 @@ def fn(nid):
 
 
 def codegen(graph: dict, target: str, name: str, url: str, model: str) -> dict:
-    from .codegen import BROWSER_CODE, HEADER, SANDBOX_CODE, TOOLS_CODE, _http_code
+    from .codegen import BROWSER_CODE, FILES_CODE, HEADER, SANDBOX_CODE, TOOLS_CODE, _http_code
     nodes, out, cfg = _parts(graph)
     tools_by_llm = offered(graph)
     tool_defs, blocks = {}, {}
@@ -143,6 +143,9 @@ def codegen(graph: dict, target: str, name: str, url: str, model: str) -> dict:
             elif t["type"] == "sandbox":
                 tool_defs["sandbox"] = SANDBOX_CODE
                 tname[t["id"]] = "sandbox"
+            elif t["type"] == "files":
+                tool_defs["table_query"] = FILES_CODE
+                tname[t["id"]] = "table_query"
             elif t["type"] in TOOL_OF and TOOL_OF[t["type"]] in TOOLS_CODE:
                 tool_defs[TOOL_OF[t["type"]]] = TOOLS_CODE[TOOL_OF[t["type"]]]
                 tname[t["id"]] = TOOL_OF[t["type"]]

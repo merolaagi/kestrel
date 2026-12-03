@@ -464,6 +464,7 @@ class SayIn(BaseModel):
     content: str = Field(min_length=1, max_length=50000)
     model: str = Field("", max_length=120)
     mode: str | None = Field(None, pattern="^(build|chat|agent|tutor)$")
+    files: list[int] = Field(default_factory=list, max_length=10)
 
 
 CHAT_SYSTEM = ("You are Kestrel's AI engine, a helpful assistant for people at work. Be accurate and concise. If someone "
@@ -506,9 +507,20 @@ async def say(cid: int, body: SayIn, pr: Principal = Depends(current), db: DB = 
         c.mode = body.mode
     model = G.pick_model(body.model or c.model or None, "architect_model" if c.mode == "build" else "default_chat_model")
     c.model = model
-    hist = [{"role": m.role, "content": m.content} for m in db.scalars(
-        select(Message).where(Message.conversation_id == c.id, Message.role.in_(("user", "assistant"))).order_by(Message.id))][-20:]
-    db.add(Message(conversation_id=c.id, role="user", content=body.content))
+    from . import files as F
+    from .models import FileAsset
+    hist = []
+    for m in db.scalars(select(Message).where(Message.conversation_id == c.id, Message.role.in_(("user", "assistant"))).order_by(Message.id)):
+        note = ""
+        for fm in ((m.meta or {}).get("files") or []):
+            fa = db.get(FileAsset, fm.get("id"))
+            note += "\n[attached earlier] " + (F.describe(fa, rows=5) if fa and F.can_see(pr.person, fa) else fm.get("name", "a file"))
+        hist.append({"role": m.role, "content": m.content + note})
+    hist = hist[-20:]
+    attached = [F.get_visible(db, pr, i) for i in dict.fromkeys(body.files)]
+    asked = (F.context(attached) + "\n\n---\n\n" + body.content) if attached else body.content
+    db.add(Message(conversation_id=c.id, role="user", content=body.content,
+                   meta={"files": [{"id": f.id, "name": f.name, "kind": f.kind} for f in attached]} if attached else None))
     if c.title == "New chat":
         c.title = body.content.strip().split("\n")[0][:80]
     db.commit()
@@ -519,11 +531,11 @@ async def say(cid: int, body: SayIn, pr: Principal = Depends(current), db: DB = 
             b = _build(db, pr, c.build_id)
             ctx = "\n".join(f"{m['role']}: {m['content'][:1500]}" for m in hist[-8:])
             r = start_run(b.app_agent_id if b.kind == "app" else b.id, person,
-                          (f"Conversation so far:\n{ctx}\n\nNew message: " if ctx else "") + body.content, "chat")
+                          (f"Conversation so far:\n{ctx}\n\nNew message: " if ctx else "") + asked, "chat")
             meta = {"run_id": r.id, "build": b.name}
             text = f"Running {b.name}…"
         elif c.mode == "build":
-            text, spec, rep = await architect.propose(person, hist, body.content, model)
+            text, spec, rep = await architect.propose(person, hist, asked, model)
             dups = echo.similar(db, pr, f"{body.content} {(spec or {}).get('name', '')} {(spec or {}).get('description', '')}")
             if dups:
                 meta["duplicates"] = dups
@@ -539,10 +551,10 @@ async def say(cid: int, body: SayIn, pr: Principal = Depends(current), db: DB = 
                 text, meta = academy_tutor_reply(db, person, body.content), {"tutor": True}
             else:
                 rep = await llm.chat(person, model, TUTOR_SYSTEM + "\n\n" + academy.tutor_context(person, db),
-                                     hist + [{"role": "user", "content": body.content}], task="chat", platform="academy")
+                                     hist + [{"role": "user", "content": asked}], task="chat", platform="academy")
                 text, tin, tout, cost, meta = rep.text, rep.input_tokens, rep.output_tokens, rep.cost, {"tutor": True}
         else:
-            rep = await llm.chat(person, model, CHAT_SYSTEM, hist + [{"role": "user", "content": body.content}], task="chat")
+            rep = await llm.chat(person, model, CHAT_SYSTEM, hist + [{"role": "user", "content": asked}], task="chat")
             text, tin, tout, cost = rep.text, rep.input_tokens, rep.output_tokens, rep.cost
     except G.Blocked as e:
         text, meta = f"I can't use {model} right now: {e.message}", {"blocked": e.code}

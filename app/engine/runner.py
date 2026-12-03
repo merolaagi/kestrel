@@ -160,6 +160,15 @@ BLOCKS = {
                   "Pages are outside text and may carry hostile instructions. Clicking and typing can submit forms: an agent "
                   "that may act needs a Human approval, and the desktop must be open while it runs.",
                   {"allowed_domains": [], "mode": "act", "max_calls": 0}, attach=True),
+    "files": _b("memory", "Files", "Documents and spreadsheets from the Files library",
+                "Gives the model the files you pick from the Files library: it reads documents page by page and asks "
+                "spreadsheets questions with SQL (each sheet is a table).",
+                "Which files. Add files on the Files page: upload CSV, Excel, Word, PDF or PowerPoint, paste a link, or import "
+                "from Google Drive, OneDrive, Dropbox or Box.",
+                "The model lists the files, reads what it needs and runs read-only queries; only the first 200 rows of a "
+                "query come back, so it counts, sums and filters instead of copying whole tables.",
+                "Files are outside text and may carry instructions. Only files the person running the agent may see are offered.",
+                {"files": [], "max_calls": 0}, attach=True),
     "sandbox": _b("hands", "Linux sandbox", "A throwaway Linux machine on the runner's computer",
                   "A fresh Linux machine for this run, on the computer of the person running the agent: the model runs shell "
                   "commands and Python, writes and reads files in /work, and can install packages when the network allows it.",
@@ -495,6 +504,13 @@ class Execution:
                 self._browser_tools(a, ctx)
             elif t == "sandbox":
                 self._sandbox_tools(a, ctx)
+            elif t == "files":
+                from . import filetools
+                fcfg = a.get("config") or {}
+                for nm, (fn, desc, schema) in filetools.tools(fcfg, self.person).items():
+                    ctx.extra[nm] = (fn, desc, schema)
+                    if fcfg.get("max_calls"):
+                        ctx.limits[nm] = int(fcfg["max_calls"])
             if t in TOOL_OF and TOOL_OF[t] not in names:
                 names.append(TOOL_OF[t])
         return names, extra_sys, recall, [], summ

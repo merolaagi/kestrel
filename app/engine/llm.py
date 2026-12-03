@@ -132,6 +132,7 @@ SIM_TOOL_HINTS = {"web_search": ("search", "look up", "find", "latest", "news"),
                   "http_request": ("api", "endpoint", "call "),
                   "call_agent": ("delegate", "ask the", "sub-agent"),
                   "browser_open": ("open ", "browse", "website", "test the", "check the site", "http"),
+                  "files_list": ("spreadsheet", "csv", "excel", "the file", "my files", "sheet"),
                   "sandbox_python": ("in python", "python program", "python script"),
                   "sandbox_run": ("run ", "shell", "command", "install", "`")}
 

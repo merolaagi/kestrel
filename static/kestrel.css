@@ -512,3 +512,25 @@ tr.filt>td{background:var(--sel-bg,#f7e9cc);font-weight:600}
 .eng-head .cmp-ico svg{width:17px;height:17px}
 .composer textarea{width:100%;text-align:left;align-self:stretch}.cmp-row{width:100%}
 .ks-item:hover,.ks-item:focus,.ks-page:hover,.ks-chat:hover,.ks-brand:hover{text-decoration:none}
+
+/* v2.12 files */
+.att-row{display:flex;flex-wrap:wrap;gap:6px}.att-row[hidden]{display:none}
+.att{display:inline-flex;align-items:center;gap:6px;max-width:260px;padding:4px 6px 4px 9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);font-size:12.5px;color:var(--ink);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 2px}
+.msg.u .att-row{margin-bottom:6px;justify-content:flex-end}
+.composer.over{border-color:var(--accent);background:var(--sel-bg)}
+.fk{display:inline-block;width:16px;text-align:center;color:var(--accent)}
+.drop{border:1.5px dashed var(--line);border-radius:14px;padding:26px 20px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center;background:var(--panel2)}
+.drop.over{border-color:var(--accent);background:var(--sel-bg)}.drop .link{color:var(--accent);cursor:pointer;text-decoration:underline}
+.src-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+table.files td .sub{display:block;font-size:12px;color:var(--muted)}
+table.files select{font-size:12.5px;height:30px}
+.src-bar{display:flex;gap:10px;align-items:center;margin-bottom:8px}.src-path{flex:1;font-size:13px}.src-path a{color:var(--accent)}
+.src-list{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;margin:6px 0}
+.src-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;color:var(--ink);text-decoration:none;font-size:14px}
+.src-row:hover{background:var(--panel2)}
+.file-menu{min-width:280px}.file-menu label,.file-menu button{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;border:0;background:none;border-radius:8px;padding:7px 10px;font:14px var(--sans);color:var(--ink);cursor:pointer;text-align:left}
+.file-menu label:hover,.file-menu button:hover{background:var(--ks-hover,#f0efec)}.file-menu span{width:18px;text-align:center;color:var(--muted)}.file-menu small{margin-left:auto}
+.tw.prev{max-height:280px;overflow:auto}.tw.prev td,.tw.prev th{font-size:12.5px;white-space:nowrap}
+.prevtext{max-height:320px;overflow:auto;white-space:pre-wrap}
+dialog#dlg{max-width:min(900px,94vw)}

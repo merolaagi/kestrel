@@ -112,6 +112,21 @@ SANDBOX_CODE = ("""def sandbox(command, image="python:3.12-slim"):
 """, {"name": "sandbox", "description": "Run a shell command in a throwaway Linux container (files in /work, no network).",
       "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}})
 
+FILES_CODE = ("""def table_query(path, sql):
+    \"\"\"The Files block, outside Kestrel: run one SELECT over a CSV or Excel file (each sheet is a table).\"\"\"
+    import re, sqlite3, pandas as pd
+    con = sqlite3.connect(":memory:")
+    sheets = pd.read_excel(path, sheet_name=None) if path.lower().endswith((".xlsx", ".xlsm")) else {"data": pd.read_csv(path)}
+    for name, df in sheets.items():
+        df.to_sql(re.sub(r"\\W+", "_", name.lower()).strip("_") or "t", con, index=False)
+    if not re.match(r"(?is)^\\s*(select|with)\\b", sql):
+        return "Only SELECT queries"
+    cur = con.execute(sql)
+    rows = cur.fetchmany(200)
+    return "\\n".join([" | ".join(d[0] for d in cur.description)] + [" | ".join(map(str, r)) for r in rows])
+""", {"name": "table_query", "description": "Run one read-only SQL SELECT over a CSV or Excel file (each sheet is a table).",
+      "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "sql": {"type": "string"}}, "required": ["path", "sql"]}})
+
 TOOLS_CODE = {
     "web_search": ('''def web_search(query, count=6):
     """DuckDuckGo's HTML results: titles and links."""
@@ -237,6 +252,9 @@ def generate(graph: dict, target: str = "python", name: str = "Agent", desc: str
                 elif a["type"] == "sandbox":
                     tool_defs["sandbox"] = SANDBOX_CODE
                     names.append("sandbox")
+                elif a["type"] == "files":
+                    tool_defs["table_query"] = FILES_CODE
+                    names.append("table_query")
                 elif a["type"] == "mcp":
                     helpers.append(f"# MCP server {(a.get('config') or {}).get('url')!r}: connect it with the mcp package (pip install mcp).")
             system = c.get("system") or ""

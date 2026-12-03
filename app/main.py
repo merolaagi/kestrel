@@ -26,6 +26,8 @@ from .insight import api as insight
 from .drill import api as drill
 from .desktop import api as desktop
 from .voice import api as voice
+from .files import api as files_api
+from .sources import api as sources_api
 from .lab_api import api as lab
 from .lab_evolve import api as lab_evolve
 from .api import api
@@ -197,6 +199,8 @@ def create_app() -> FastAPI:
     app.include_router(drill)
     app.include_router(desktop)
     app.include_router(voice)
+    app.include_router(files_api)
+    app.include_router(sources_api)
     app.include_router(lab)
     app.include_router(lab_evolve)
     app.include_router(hosted_apps)

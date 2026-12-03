@@ -289,6 +289,17 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.12.0: Files**
+  - **Files page (Studio):** a library of spreadsheets and documents.
+    - **Adding files:** drag and drop or upload (CSV, Excel .xlsx, Word, PDF, PowerPoint, text, JSON, HTML or anything else, up to 50 MB); paste a link (Google Drive, Sheets, Docs, Dropbox, OneDrive and Box share links are turned into downloads, and private network addresses are refused); or import from Google Drive, OneDrive and SharePoint, Dropbox or Box.
+    - **Connecting a service:** each one needs an OAuth app set up once under Settings › File sources, then each person connects their own account. Access is read-only and Kestrel imports a copy.
+    - **Previews:** each file has a preview; spreadsheets also have a SQL box.
+    - **Who can see each file:** Only me, My team or Whole company.
+    - **Knowledge:** "To knowledge" adds a file's text to a knowledge base, and the Knowledge page has "Add from Files".
+  - **Chats:** the + button in the message box uploads, picks from Files, takes a link or opens a connected source. Dropping or pasting files also attaches them. Attached spreadsheets go to the model as outlines (sheets, columns, first rows) and documents as text.
+  - **Agents:** a new **Files** block (Memory) lets an agent list its files, read documents page by page, and query spreadsheets with read-only SQL. Each sheet is a table, queries have a time limit, and at most 200 rows come back. The exports use pandas and SQLite.
+  - 100 tests.
+
 - **2.11.1:**
   - Restarts can't hang any more: shutdown is limited to 8 seconds, desktop long-polls are released on shutdown, and `serve.sh` and `install-launchd.sh` force-stop an old Kestrel that won't exit.
   - This fixes "Bad gateway" after an update.

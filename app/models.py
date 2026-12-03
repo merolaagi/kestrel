@@ -399,6 +399,42 @@ class KBChunk(Base):
     text: Mapped[str] = mapped_column(Text)
 
 
+class FileAsset(Base):
+    """A file someone added to Kestrel (upload, link or a connected source), for chats, knowledge bases and agents.
+    The bytes live under data/files/; text and table outlines are extracted once, on the way in."""
+    __tablename__ = "file_assets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"), index=True)
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(20), default="document")   # table|document|other
+    mime: Mapped[str] = mapped_column(String(120), default="")
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    path: Mapped[str] = mapped_column(String(300), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    meta: Mapped[dict | None] = mapped_column(JSON)
+    source: Mapped[str] = mapped_column(String(30), default="upload")    # upload|link|gdrive|onedrive|dropbox|box
+    source_ref: Mapped[str] = mapped_column(String(500), default="")
+    visibility: Mapped[str] = mapped_column(String(20), default="team")  # private|team|company
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class SourceToken(Base):
+    """A person's connection to a file source (Google Drive, OneDrive, Dropbox, Box). Tokens are sealed."""
+    __tablename__ = "source_tokens"
+    __table_args__ = (UniqueConstraint("person_id", "provider"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    account: Mapped[str] = mapped_column(String(200), default="")
+    access: Mapped[str] = mapped_column(Text, default="")
+    refresh: Mapped[str] = mapped_column(Text, default="")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class VaultSecret(Base):
     """Per-company credentials for the HTTP tool (encrypted). Agents reference them by name, never see the value."""
     __tablename__ = "vault_secrets"
