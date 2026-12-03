@@ -289,6 +289,19 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+- **2.11.0:**
+  - **Sidebar like the Claude app, no top bar.** From top to bottom:
+    - New chat, which opens to Build, Chat, Talk to an agent and Tutor
+    - Search (⌘K)
+    - Studio, then Test browser and Sandbox
+    - More: the other sections, each opening to its pages
+    - Recents: your chats
+    - At the bottom, the company and period pickers, and your profile menu (account, admin, dark mode, help, Kestrel Desktop, sign out)
+    - It collapses to icons, and on phones it slides in.
+  - **Small message box:** Enter sends, Shift+Enter adds a line, and the model or agent picker sits inside it.
+  - **Voice input:** Chrome and Safari dictate in the page. Kestrel Desktop and other browsers record and transcribe on the server through Settings › Voice (OpenAI-compatible, such as an OpenAI key or a local Whisper server).
+  - **`/download`:** a page for Kestrel Desktop. The files need a signed-in account. `scripts/publish-desktop.sh` builds and publishes with a SHA-256.
+
 - **2.10.2:** Kestrel Desktop: a draggable line between Kestrel and the side panel. Drag it to resize; double-click it to reset. The width is remembered.
 
 - **2.10.1:**

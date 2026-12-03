@@ -127,3 +127,14 @@ def test_sandbox_steps_go_to_the_desktop_and_close(client):
     assert not s["blocking"]
     net = {**SANDBOX, "nodes": [n if n["id"] != "s" else {**n, "config": {**n["config"], "network": "allowlist", "allowed_domains": ["pypi.org"]}} for n in SANDBOX["nodes"]]}
     assert client.post("/api/lab/safety", json={"graph": net}).json()["blocking"]
+
+
+def test_voice_without_a_service_and_downloads(client):
+    client.headers.update(login(client, *ADMIN))
+    assert client.get("/api/voice/status").json() == {"server": False}
+    r = client.post("/api/voice/transcribe", files={"audio": ("v.webm", b"x" * 2000, "audio/webm")})
+    assert r.status_code == 501 and "Settings › Voice" in r.json()["detail"]
+    assert client.get("/download").status_code == 200
+    assert client.get("/api/desktop/downloads").json() == {"files": []} or client.get("/api/desktop/downloads").status_code == 200
+    assert client.get("/api/desktop/download/../../.env").status_code == 404
+    assert client.get("/api/desktop/download/Kestrel-9.9.9-arm64.dmg").status_code == 404

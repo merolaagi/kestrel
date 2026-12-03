@@ -1,7 +1,7 @@
 {
   "name": "kestrel-desktop",
   "productName": "Kestrel",
-  "version": "2.10.2",
+  "version": "2.11.0",
   "description": "Kestrel Desktop: your Kestrel server in its own window, with a test browser agents can drive.",
   "main": "src/main.js",
   "author": "Merolaagi",
@@ -40,7 +40,8 @@
       "extendInfo": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
-        }
+        },
+        "NSMicrophoneUsageDescription": "Kestrel uses the microphone only when you press the microphone in a chat, to turn your voice into text."
       }
     },
     "dmg": {

@@ -4,7 +4,7 @@
 'use strict';
 const { R, A, S, api, E, $, toast, dialog, guard, money, tok, when, kpi, empty, dr } = window.K;
 const cidQ = () => (S.me.role === 'owner' && S.company ? '?company_id=' + S.company : '');
-const needCo = el => { el.innerHTML = `<div class="card"><p>Pick a company in the header first.</p></div>`; };
+const needCo = el => { el.innerHTML = `<div class="card"><p>Pick a company (bottom of the sidebar) first.</p></div>`; };
 
 // ------------------------------------------------------------------ FinOps
 R.finops = () => guard($('#finBody'), async () => {

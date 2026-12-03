@@ -94,7 +94,11 @@ function guardApp(wc) {
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, url) => { if (!url.startsWith(origin()) && !url.startsWith('file:') && !/^https:\/\/(accounts\.google\.com|login\.microsoftonline\.com)\//.test(url)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
-  wc.session.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'notifications' || perm === 'clipboard-sanitized-write'));
+  // Kestrel may notify, copy, and use the microphone (voice input), nothing else; the camera stays off.
+  const ok = (perm, d) => perm === 'notifications' || perm === 'clipboard-sanitized-write' ||
+    (perm === 'media' && (!d || !d.mediaTypes || d.mediaTypes.every(t => t === 'audio')) && String((d && (d.requestingUrl || d.securityOrigin)) || '').startsWith(origin()));
+  wc.session.setPermissionRequestHandler((_wc, perm, cb, d) => cb(ok(perm, d)));
+  wc.session.setPermissionCheckHandler((_wc, perm, org, d) => perm === 'media' ? String(org || '').startsWith(origin()) && (!d || !d.mediaType || d.mediaType === 'audio') : ok(perm, d));
   wc.on('did-fail-load', (_e, code, desc, url, main) => {
     if (main && code !== -3 && !setupMode) appView.webContents.loadFile(path.join(__dirname, 'offline.html'), { query: { server: cfg.server, error: desc } });
   });

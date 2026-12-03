@@ -25,6 +25,7 @@ from .academy import api as academy
 from .insight import api as insight
 from .drill import api as drill
 from .desktop import api as desktop
+from .voice import api as voice
 from .lab_api import api as lab
 from .lab_evolve import api as lab_evolve
 from .api import api
@@ -191,6 +192,7 @@ def create_app() -> FastAPI:
     app.include_router(insight)
     app.include_router(drill)
     app.include_router(desktop)
+    app.include_router(voice)
     app.include_router(lab)
     app.include_router(lab_evolve)
     app.include_router(hosted_apps)
@@ -206,6 +208,13 @@ def create_app() -> FastAPI:
     def index():
         """index.html with every /static asset stamped with the release, so browsers and the tunnel fetch new files."""
         html = (STATIC / "index.html").read_text()
+        html = _re.sub(r'(/static/[\w.-]+\.(?:js|css))"', rf'\1?v={__version__}"', html)
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/download", include_in_schema=False)
+    def download_page():
+        """Kestrel Desktop download page. The page is public; the files behind it need a signed-in account."""
+        html = (STATIC / "download.html").read_text()
         html = _re.sub(r'(/static/[\w.-]+\.(?:js|css))"', rf'\1?v={__version__}"', html)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 

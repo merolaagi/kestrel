@@ -25,6 +25,7 @@ from .config import ROOT
 
 api = APIRouter(prefix="/api/desktop")
 SHOTS = ROOT / "data" / "shots"
+DOWNLOADS = ROOT / "data" / "downloads"   # filled by scripts/publish-desktop.sh, never by the web
 ONLINE_S = 40          # a desktop that polled this recently counts as connected
 POLL_S = 25            # how long one poll waits for work
 JOB_TIMEOUT_S = 90
@@ -170,3 +171,28 @@ def shot(name: str, pr: Principal = Depends(current)):
     if not path.exists():
         raise HTTPException(404)
     return FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------------------------------------------------------------- downloads of the desktop app (signed-in people only)
+DL_NAME = re.compile(r"Kestrel-[\w.-]+\.(dmg|zip)")
+
+
+@api.get("/downloads")
+def downloads(pr: Principal = Depends(current)):
+    out = []
+    if DOWNLOADS.exists():
+        for f in sorted(DOWNLOADS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if not DL_NAME.fullmatch(f.name):
+                continue
+            sha = DOWNLOADS / (f.name + ".sha256")
+            out.append({"name": f.name, "bytes": f.stat().st_size, "built": time.strftime("%Y-%m-%d %H:%M", time.localtime(f.stat().st_mtime)),
+                        "sha256": sha.read_text().split()[0] if sha.exists() else None, "url": f"/api/desktop/download/{f.name}"})
+    return {"files": out}
+
+
+@api.get("/download/{name}")
+def download(name: str, pr: Principal = Depends(current)):
+    if not DL_NAME.fullmatch(name) or not (DOWNLOADS / name).is_file():
+        raise HTTPException(404)
+    return FileResponse(DOWNLOADS / name, filename=name, media_type="application/octet-stream",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})

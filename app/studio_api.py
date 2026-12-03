@@ -65,7 +65,7 @@ def _company_id(pr: Principal) -> int:
         if pr.scope_company:
             return pr.scope_company
         if pr.is_owner:
-            raise HTTPException(400, "Pick the company this is for in the company menu at the top, then try again.")
+            raise HTTPException(400, "Pick the company this is for at the bottom of the sidebar, then try again.")
         raise HTTPException(400, "Your account has no company. Ask an administrator to add you to one.")
     return pr.person.company_id
 

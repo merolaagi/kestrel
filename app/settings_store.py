@@ -51,6 +51,13 @@ DEFS: list[Def] = [
         help="Local models, e.g. http://127.0.0.1:11434. Leave blank to turn off."),
     Def("brave_api_key", "Brave Search API key", "Providers", "secret", env="BRAVE_API_KEY",
         help="Web search for agents. Without it, agents search DuckDuckGo (no key, lower limits)."),
+    # Voice
+    Def("stt_url", "Speech-to-text address", "Voice", "url", "", env="KESTREL_STT_URL",
+        help="An OpenAI-compatible transcription endpoint base, e.g. https://api.openai.com/v1 or a local Whisper server "
+             "(http://127.0.0.1:8080/v1). Blank: use the OpenAI base URL when an OpenAI key is set."),
+    Def("stt_api_key", "Speech-to-text API key", "Voice", "secret", env="KESTREL_STT_KEY",
+        help="Blank: the OpenAI API key. Not needed for a local server."),
+    Def("stt_model", "Speech-to-text model", "Voice", "str", "whisper-1", env="KESTREL_STT_MODEL"),
     # Studio
     Def("default_chat_model", "Default model in the AI engine", "Studio", "str", "claude-sonnet-5-5", env="KESTREL_CHAT_MODEL",
         help="Used when someone does not pick a model. Falls back to a simulated model if its provider is off."),

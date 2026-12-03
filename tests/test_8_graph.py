@@ -91,7 +91,7 @@ def test_owner_builds_inside_picked_company(client):
     h = login(client, "owner@test.local", "owner-password-123")
     body = {"name": "Owner graph agent", "kind": "agent", "description": "Answers questions with tools in a loop", "template": "lg_react"}
     r = client.post("/api/builds", json=body, headers=h)
-    assert r.status_code == 400 and "company menu" in r.json()["detail"]
+    assert r.status_code == 400 and "bottom of the sidebar" in r.json()["detail"]
     cid = client.get("/api/scope").json()["companies"][0]["id"]
     r = client.post("/api/builds", json=body, headers={**h, "x-kestrel-company": str(cid)})
     assert r.status_code == 200, r.text

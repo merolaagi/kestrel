@@ -27,7 +27,7 @@ def _admin_company(pr: Principal, company_id: int | None = None) -> int:
         raise HTTPException(403, "Company admins only")
     cid = (company_id or pr.scope_company) if pr.is_owner else pr.person.company_id
     if not cid:
-        raise HTTPException(400, "Pick a company in the company menu at the top first")
+        raise HTTPException(400, "Pick a company at the bottom of the sidebar first")
     return cid
 
 

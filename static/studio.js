@@ -50,6 +50,11 @@ function traceHtml(r) {
     ${s.arguments ? `<div class="mono small">${E(s.arguments)}</div>` : ''}${s.output ? `<details><summary>output</summary><div class="small pre">${E(s.output)}</div></details>` : ''}${String(s.output || '').match(/\[screenshot: (\/api\/desktop\/shots\/[\w.]+)\]/) ? `<img class="run-shot" src="${E(String(s.output).match(/\[screenshot: (\/api\/desktop\/shots\/[\w.]+)\]/)[1])}" alt="Screenshot" loading="lazy">` : ''}</li>`).join('')}</ol>` : empty('No steps recorded.')}`;
 }
 
+window.K.engine = {
+  newChat: mode => { ST.chat = null; ST.fresh = true; ST.newMode = mode || 'build'; if (S.page === 'engine') R.engine(); else S.shell.show('engine'); },
+  openChat: id => { ST.chat = +id; ST.fresh = false; if (S.page === 'engine') R.engine(); else S.shell.show('engine'); },
+  current: () => ST.chat,
+};
 window.K.studioAPI = { ST, catalog, saveGraph: (...a) => saveGraph(...a), showErrors: (...a) => showErrors(...a), modelOptions: (...a) => modelOptions(...a), pollRun, traceHtml, md };
 
 // ================================================================== AI engine (chat home)
@@ -60,6 +65,7 @@ R.engine = () => guard($('#engineBody'), async () => {
   const chats = await api('/api/chats');
   if (seq !== engineSeq) return;
   if (!ST.chat && !ST.fresh && chats[0]) ST.chat = chats[0].id;
+  if (window.K.onChats) window.K.onChats(chats, ST.chat);
   $('#engineBody').innerHTML = `<div class="engine">
     <aside class="eng-side"><button class="btn primary" data-act="newChat">New chat</button>
       <div class="eng-list">${chats.map(c => `<a href="#" class="${c.id === ST.chat ? 'on' : ''}" data-act="openChat" data-id="${c.id}"><span>${E(c.title)}</span><small>${E(c.mode)} · ${when(c.updated_at)}</small></a>`).join('') || '<p class="note">No chats yet.</p>'}</div></aside>
@@ -73,16 +79,25 @@ async function drawChat() {
   const mode = c ? c.mode : (ST.newMode || 'build');
   const builds = ST.builds || (ST.builds = await api('/api/builds'));
   if (!main.isConnected) return;
+  const picker = mode === 'agent' ? `<select id="engAgent" class="cmp-sel" aria-label="Agent"><option value="">Pick an agent…</option>${builds.filter(b => b.kind !== 'app').map(b => `<option value="${b.id}" ${c && c.build_id === b.id ? 'selected' : ''}>${E(b.name)}</option>`).join('')}</select>`
+    : `<select id="engModel" class="cmp-sel" aria-label="Model">${modelOptions(c ? c.model : '')}</select>`;
+  const MODE = { build: 'Build', chat: 'Chat', agent: 'Agent', tutor: 'Tutor' }[mode];
   main.innerHTML = `<div class="eng-head"><div class="seg" id="engMode">${[['build', 'Build'], ['chat', 'Chat'], ['agent', 'Talk to an agent'], ['tutor', 'Tutor']].map(([k, l]) => `<button class="${k === mode ? 'on' : ''}" data-mode="${k}">${l}</button>`).join('')}</div>
-      ${mode === 'agent' ? `<select id="engAgent" aria-label="Agent"><option value="">Pick an agent…</option>${builds.filter(b => b.kind !== 'app').map(b => `<option value="${b.id}" ${c && c.build_id === b.id ? 'selected' : ''}>${E(b.name)}</option>`).join('')}</select>`
-        : `<select id="engModel" aria-label="Model">${modelOptions(c ? c.model : '')}</select>`}
-      ${c ? '<button class="btn" data-act="delChat">Delete chat</button>' : ''}</div>
-    <div class="eng-msgs" id="engMsgs">${c && c.messages.length ? c.messages.map(msgHtml).join('') : intro(mode)}</div>
-    <form id="engForm" class="eng-form"><textarea id="engIn" rows="3" placeholder="${mode === 'build' ? 'Describe a job you want AI to do, or ask what you could build…' : mode === 'agent' ? 'Message the agent…' : 'Ask anything…'}"></textarea>
-      <button class="btn primary" type="submit">Send</button></form>`;
+      <span class="eng-title">${c ? E(c.title) : ''}</span>${c ? '<button class="cmp-ico" data-act="delChat" title="Delete this chat" aria-label="Delete this chat"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg></button>' : ''}</div>
+    <div class="eng-msgs${c && c.messages.length ? '' : ' empty'}" id="engMsgs">${c && c.messages.length ? c.messages.map(msgHtml).join('') : intro(mode)}</div>
+    <form id="engForm" class="composer">
+      <textarea id="engIn" rows="1" placeholder="${mode === 'build' ? 'Describe a job you want AI to do…' : mode === 'agent' ? 'Message the agent…' : mode === 'tutor' ? 'Ask the Tutor…' : 'How can I help you today?'}" aria-label="Message"></textarea>
+      <div class="cmp-row"><span class="cmp-mode" title="Start a different kind of chat from New chat">${MODE}</span>${picker}<span class="cmp-sp"></span>
+        <span class="cmp-rec" id="engRec" hidden><i></i>Listening…</span>
+        <button type="button" class="cmp-ico" id="engMic" title="Talk instead of typing" aria-label="Voice input"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+        <button type="submit" class="cmp-send" title="Send (Enter)" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
+    </form>`;
   $('#engMode').querySelectorAll('button').forEach(b => b.onclick = async () => { ST.newMode = b.dataset.mode; ST.chat = null; ST.fresh = true; await drawChat(); });
   $('#engForm').onsubmit = e => { e.preventDefault(); send(); };
-  $('#engIn').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } };
+  const inp = $('#engIn'), grow = () => { inp.style.height = 'auto'; inp.style.height = Math.min(240, inp.scrollHeight) + 'px'; };
+  inp.oninput = grow; inp.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+  $('#engMic').onclick = () => voice();
+  if (!('ontouchstart' in window)) inp.focus();
   const ms = $('#engMsgs'); ms.scrollTop = ms.scrollHeight;
   ms.querySelectorAll('[data-run]').forEach(el => fillRun(el));
 }
@@ -91,8 +106,8 @@ function intro(mode) {
     <div class="chips">${['An agent that answers HR policy questions from our handbook', 'Every morning, summarise yesterday\'s fuel sales and post them to Teams', 'An app where drivers log deliveries and get a short-load warning', 'Triage support emails into billing, technical and other'].map(t => `<button class="btn ex" data-act="example" data-t="${E(t)}">${E(t)}</button>`).join('')}</div></div>`;
   if (mode === 'tutor') return `<div class="eng-intro"><h2>Learn with the Tutor</h2><p>Ask how to do something with AI, whether something is allowed, or what to learn next. The Tutor knows your role and where you are in the Academy.</p>
     <div class="chips">${['How do I write a good prompt?', 'Is it OK to paste customer emails?', 'What should my team try first?'].map(x => `<button class="btn ex" data-act="example" data-t="${E(x)}">${E(x)}</button>`).join('')}</div></div>`;
-  if (mode === 'agent') return '<div class="eng-intro"><h2>Talk to an agent</h2><p>Pick one of your company\'s agents above. Every message is a metered run you can inspect in Runs.</p></div>';
-  return '<div class="eng-intro"><h2>Chat with any model</h2><p>Pick a model above. Usage counts against your department\'s budget and follows your company\'s policy.</p></div>';
+  if (mode === 'agent') return '<div class="eng-intro"><h2>Talk to an agent</h2><p>Pick one of your company\'s agents below. Every message is a metered run you can inspect in Runs.</p></div>';
+  return '<div class="eng-intro"><h2>Chat with any model</h2><p>Pick a model below. Usage counts against your department\'s budget and follows your company\'s policy.</p></div>';
 }
 function msgHtml(m) {
   const meta = m.meta || {};
@@ -109,12 +124,58 @@ async function fillRun(el) {
   try { const r = await pollRun(+el.dataset.run); el.innerHTML = r.status === 'ok' ? md(r.output) : `<span class="err">${E(r.error || r.status)}</span>`; el.insertAdjacentHTML('beforeend', ` <a href="#" class="small" data-act="showRun" data-id="${r.id}">trace</a>`); }
   catch (e) { el.innerHTML = `<span class="err">${E(e.message)}</span>`; }
 }
+/* Voice: dictation in the page where the browser can do it (Chrome, Safari); otherwise record and transcribe on the
+   server (Settings › Voice). Click the microphone again, or press Send, to stop. */
+const VOICE = { rec: null, media: null };
+function voiceUi(on, label) {
+  const b = $('#engMic'), r = $('#engRec'); if (b) b.classList.toggle('live', on); if (r) { r.hidden = !on; if (label) r.lastChild.textContent = label; }
+}
+function stopVoice() { if (VOICE.rec) { try { VOICE.rec.stop(); } catch (_) { /* already */ } } if (VOICE.media && VOICE.media.state === 'recording') VOICE.media.stop(); }
+async function voice() {
+  if (VOICE.rec || (VOICE.media && VOICE.media.state === 'recording')) return stopVoice();
+  const box = $('#engIn'), SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const inApp = window.K.desktop && window.K.desktop.app;
+  if (SR && !inApp) {
+    const rec = new SR(); VOICE.rec = rec; rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || 'en-US';
+    const base = box.value ? box.value.replace(/\s*$/, ' ') : '';
+    rec.onresult = e => { let t = ''; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; box.value = base + t; box.dispatchEvent(new Event('input')); };
+    rec.onerror = e => { if (e.error === 'network' || e.error === 'service-not-allowed') { VOICE.rec = null; voiceUi(false); recordVoice(); return; } if (e.error === 'not-allowed') toast('Allow the microphone for this site in your browser to talk instead of typing.', true); else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Voice: ' + e.error, true); };
+    rec.onend = () => { VOICE.rec = null; voiceUi(false); box.focus(); };
+    voiceUi(true, 'Listening…'); rec.start(); return;
+  }
+  recordVoice();
+}
+async function recordVoice() {
+  const box = $('#engIn');
+  try { const st = await api('/api/voice/status'); if (!st.server) return toast('Voice needs a speech-to-text service. An owner can set one under Settings › Voice (an OpenAI key works, or a local Whisper server).', true); } catch (_) { /* try anyway */ }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return toast('Kestrel could not use the microphone. Allow it for Kestrel in System Settings › Privacy & Security › Microphone.', true); }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : {}); VOICE.media = mr; const parts = [];
+  mr.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  mr.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); voiceUi(true, 'Writing it down…');
+    const blob = new Blob(parts, { type: mr.mimeType || 'audio/webm' }), fd = new FormData();
+    fd.append('audio', blob, 'voice.' + ((mr.mimeType || '').includes('mp4') ? 'm4a' : 'webm'));
+    try {
+      const h = { 'x-csrf-token': S.me.csrf }; if (S.me.role === 'owner' && S.company) h['x-kestrel-company'] = String(S.company);
+      const r = await fetch('/api/voice/transcribe', { method: 'POST', body: fd, credentials: 'same-origin', headers: h });
+      const v = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(v.detail || r.status);
+      if (v.text) { box.value = (box.value ? box.value.replace(/\s*$/, ' ') : '') + v.text; box.dispatchEvent(new Event('input')); }
+    } catch (e) { toast('Voice: ' + e.message, true); }
+    VOICE.media = null; voiceUi(false); box.focus();
+  };
+  mr.start(); voiceUi(true, 'Recording… click the microphone to stop');
+  setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, 120000);
+}
 async function send() {
+  stopVoice();
   const box = $('#engIn'), text = box.value.trim(); if (!text) return;
   const mode = (document.querySelector('#engMode .on') || {}).dataset?.mode || 'build';
   const model = $('#engModel') ? $('#engModel').value : '';
   if (mode === 'agent' && !(($('#engAgent') || {}).value)) return toast('Pick an agent first', true);
-  box.value = ''; box.disabled = true;
+  box.value = ''; box.style.height = 'auto'; box.disabled = true;
   try {
     if (!ST.chat) { const c = await api('/api/chats', { method: 'POST', body: { mode, model, build_id: mode === 'agent' ? +$('#engAgent').value : null } }); ST.chat = c.id; }
     const ms = $('#engMsgs'); if (ms.querySelector('.eng-intro')) ms.innerHTML = '';
@@ -127,7 +188,7 @@ Object.assign(A, {
   newChat: async () => { ST.chat = null; ST.fresh = true; await R.engine(); },
   openChat: async el => { ST.chat = +el.dataset.id; ST.fresh = false; await R.engine(); },
   async delChat() { if (!await dialog('Delete chat', '<p>This conversation is deleted for good.</p>', 'Delete')) return; await api('/api/chats/' + ST.chat, { method: 'DELETE' }); ST.chat = null; R.engine(); },
-  example: el => { $('#engIn').value = el.dataset.t; $('#engIn').focus(); },
+  example: el => { const t = $('#engIn'); t.value = el.dataset.t; t.dispatchEvent(new Event('input')); t.focus(); },
   async createSpec(el) {
     const spec = JSON.parse(el.dataset.spec); let body = { spec };
     if (el.dataset.dup === '1') { const v = await deviationDialog(); if (!v) return; body = { spec, confirm_duplicate: true, deviation_note: v }; }
