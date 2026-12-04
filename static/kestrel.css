@@ -534,3 +534,50 @@ table.files select{font-size:12.5px;height:30px}
 .tw.prev{max-height:280px;overflow:auto}.tw.prev td,.tw.prev th{font-size:12.5px;white-space:nowrap}
 .prevtext{max-height:320px;overflow:auto;white-space:pre-wrap}
 dialog#dlg{max-width:min(900px,94vw)}
+
+/* v2.12.1: lighter, tidier sidebar (closer to the Claude app) */
+.ks-on{--ks-bg:#fbfbfa;--ks-hover:#f1f0ed;--ks-on:#ecebe7;--ks-ink:#2f2e2b;--ks-dim:#86837c}
+.ks-on[data-theme=dark]{--ks-bg:#1b1b1a;--ks-hover:#262624;--ks-on:#2e2d2a;--ks-ink:#e6e4df;--ks-dim:#97938b}
+@media(prefers-color-scheme:dark){.ks-on:not([data-theme=light]){--ks-bg:#1b1b1a;--ks-hover:#262624;--ks-on:#2e2d2a;--ks-ink:#e6e4df;--ks-dim:#97938b}}
+.kside{font-size:14px;border-right-color:color-mix(in srgb,var(--line) 70%,transparent)}
+.kside .ink-i{width:17px;height:17px;stroke-width:1.5;color:var(--ks-dim)}
+.ks-item:hover .ink-i,.ks-item.on .ink-i{color:var(--ks-ink)}
+.ks-brand{font-size:16px;font-weight:600}.ks-mark .ink-i{width:19px;height:19px;color:var(--accent)}
+.ks-item{padding:7px 10px;font-weight:400}.ks-item.on,.ks-chat.on,.ks-page.on{font-weight:400}
+.ks-head{font-size:12px;padding:16px 10px 5px;color:var(--ks-dim);font-weight:400}
+.ks-newrow{display:flex;align-items:center;gap:2px;background:var(--ks-on);border-radius:9px;margin-bottom:4px}
+.ks-newrow .ks-newbtn{flex:1;font-weight:500;background:none}.ks-newrow .ks-newbtn .ink-i{color:var(--ks-ink);width:18px;height:18px}
+.ks-newrow .ks-newbtn:hover{background:none}.ks-newrow:hover{background:color-mix(in srgb,var(--ks-on) 70%,var(--ks-hover))}
+.ks-newmore{width:30px;height:30px;margin-right:3px}.ks-newmore .ks-car{font-size:13px}
+.ks-new.open .ks-newmore .ks-car{transform:rotate(90deg)}
+.ks-new .ks-newbtn .ks-car{display:none}
+.ks-mode b{font-weight:400}.ks-modes{padding:2px 0 8px 8px}
+.ks-scope .ks-item{color:var(--ks-ink);font-size:13.5px}.ks-scope .ks-item span{color:var(--ks-dim)}.ks-scope .ks-item:hover span{color:var(--ks-ink)}
+.ks-scopemenu .ks-mlist{display:flex;flex-direction:column;max-height:42vh;overflow:auto}
+.ks-scopemenu button{justify-content:space-between}.ks-scopemenu button.on{font-weight:500}.ks-scopemenu button .ink-i{color:var(--accent)}
+.ks-scopemenu .ks-mhead{padding:8px 10px 4px}
+.ks-me .av{background:#e9e6df;color:#5b574f}.ks-who b{font-weight:500}
+.ks-bottom{border-top:0;padding-top:4px}
+.ks-mini .ks-newrow{background:none}.ks-mini .ks-newmore{display:none}
+
+/* v2.12.1: a slimmer message box that sits at the bottom, like the Claude app */
+.ks-on.on-engine .ink-main{padding-top:0;padding-bottom:0}
+.ks-on.on-engine section[data-page=engine]>h1,.ks-on.on-engine section[data-page=engine]>.lede{display:none}
+.ks-on .engine{height:100vh;min-height:0;max-width:780px}
+.ks-on .eng-main{height:100vh}
+.ks-on .eng-head{min-height:0;padding:12px 0 0}
+.ks-on .eng-msgs{max-height:none;min-height:0;padding:16px 2px 8px}
+.composer{border-radius:20px;padding:10px 10px 8px 14px;gap:2px;margin:6px 0 16px;box-shadow:0 1px 6px rgba(0,0,0,.05);border-color:color-mix(in srgb,var(--line) 85%,#000 4%)}
+.composer:focus-within{box-shadow:0 1px 10px rgba(0,0,0,.07);border-color:color-mix(in srgb,var(--line) 70%,#000 10%)}
+.composer textarea{font-size:15px;line-height:1.45;min-height:24px;padding:4px 2px}
+.cmp-row{gap:2px}
+.cmp-ico{width:30px;height:30px;border-radius:8px}.cmp-ico svg{width:17px;height:17px}
+.cmp-send{width:30px;height:30px;border-radius:8px;margin-left:4px}.cmp-send svg{width:16px;height:16px}
+.cmp-mode{border:0;padding:0 4px;font-size:12.5px}
+.composer select.cmp-sel{font-size:12.5px;height:28px;max-width:220px;padding-right:22px;background-position:right 6px center}
+.eng-msgs.empty{justify-content:flex-end;padding-bottom:28px}
+@media(max-width:800px){.ks-on .engine,.ks-on .eng-main{height:calc(100vh - 50px)}}
+.ks-newrow{background:none}
+.ks-newrow:hover{background:var(--ks-hover)}
+.ks-newrow .ks-newbtn .ink-i{width:15px;height:15px;padding:3px;border-radius:50%;background:var(--ks-on);box-sizing:content-box;stroke-width:2}
+.ks-newrow .ks-newmore{opacity:.55}.ks-newrow:hover .ks-newmore{opacity:1}

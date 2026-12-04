@@ -18,6 +18,7 @@ const MODES = [['build', 'Build something', 'Architect drafts an agent, workflow
 const SECTION_ICON = { Together: 'sync', Overview: 'overview', Departments: 'finance', Governance: 'shield', Gateway: 'plug', Admin: 'settings' };
 const ANALYTICS = new Set(['fleet', 'spend', 'models', 'mine', 'departments', 'roi', 'people', 'scout', 'findings', 'finops', 'compliance', 'shadow', 'audit', 'sync']);
 let chats = [], openNew = false, scopeOpen = false;
+const PLUS = '<svg class="ink-i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 const SIDEBAR = '<svg class="ink-i" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>';
 
 function pages() {          // the page list, from the hidden rail (already trimmed to what this person may open)
@@ -35,6 +36,7 @@ function item(page, label, icon, extra = '') {
 
 function draw() {
   const side = $('#kside'); if (!side || !S.me) return;
+  document.documentElement.classList.toggle('on-engine', S.page === 'engine');
   const hold = $('#ksHold'); ['#scCompany', '#scDept', '#scDays'].forEach(q => { const el = $(q); if (el && hold) hold.append(el); });
   const gs = pages(), studio = gs.find(g => g.name === 'Studio'), more = gs.filter(g => !['Studio', 'Admin'].includes(g.name));
   const openG = JSON.parse(store.get('open') || '{}');
@@ -47,7 +49,7 @@ function draw() {
       <button class="ks-icon" id="ksCollapse" title="Collapse or expand the sidebar" aria-label="Collapse or expand the sidebar">${SIDEBAR}</button></div>
     <nav class="ks-scroll" aria-label="Kestrel">
       <div class="ks-new${openNew ? ' open' : ''}">
-        <button class="ks-item ks-newbtn" id="ksNew" aria-expanded="${openNew}" title="New chat"><span class="ks-plus">+</span><span>New chat</span><i class="ks-car">›</i></button>
+        <div class="ks-newrow"><button class="ks-item ks-newbtn" id="ksNew" title="New chat">${PLUS}<span>New</span></button><button class="ks-icon ks-newmore" id="ksNewMore" aria-expanded="${openNew}" title="Other kinds of chat" aria-label="Other kinds of chat"><i class="ks-car">›</i></button></div>
         <div class="ks-sub ks-modes">${MODES.map(([k, l, d, i]) => `<button class="ks-mode" data-new="${k}">${ico(i)}<span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>
       </div>
       <button class="ks-item" id="ksSearch" title="Search (⌘K)">${ico('search')}<span>Search</span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
@@ -65,8 +67,7 @@ function draw() {
     </nav>
     <div class="ks-bottom">
       <div class="ks-scope${ANALYTICS.has(S.page) ? ' rel' : ''}" title="What the numbers cover">
-        <button class="ks-item" id="ksScope" aria-expanded="${scopeOpen}">${ico('world')}<span>${E(co ? co.name : (me.role === 'owner' ? 'All companies' : (me.company ? me.company.name : '')))} · ${S.days || 30} days</span><i class="ks-car">›</i></button>
-        <div class="ks-scopebox" id="ksScopeBox"${scopeOpen ? '' : ' hidden'}></div>
+        <button class="ks-item" id="ksScope" aria-haspopup="menu">${ico('world')}<span>${E(co ? co.name : (me.role === 'owner' ? 'All companies' : (me.company ? me.company.name : '')))} · ${S.days || 30} days</span><i class="ks-car">›</i></button>
       </div>
       <button class="ks-me" id="ksMe" aria-haspopup="menu" title="${E(me.name)}"><span class="av">${av}<i class="ks-dot" title="Kestrel Desktop"></i></span><span class="ks-who"><b>${E(me.name)}</b><small>${E(me.role.replace('_', ' '))}</small></span><i class="ks-car">⌃</i></button>
     </div>`;
@@ -78,7 +79,8 @@ function wire(side) {
   side.querySelectorAll('[data-new]').forEach(b => b.onclick = e => { e.preventDefault(); openNew = false; K.engine.newChat(b.dataset.new); phoneClose(); draw(); });
   side.querySelectorAll('[data-chat]').forEach(a => a.onclick = e => { e.preventDefault(); K.engine.openChat(a.dataset.chat); phoneClose(); });
   side.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => K.desktopPane && K.desktopPane(b.dataset.pane));
-  $('#ksNew').onclick = () => { if (document.documentElement.classList.contains('ks-mini')) { K.engine.newChat('build'); return; } openNew = !openNew; draw(); };
+  $('#ksNew').onclick = () => { openNew = false; K.engine.newChat('chat'); phoneClose(); draw(); };
+  $('#ksNewMore').onclick = e => { e.stopPropagation(); openNew = !openNew; draw(); };
   side.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
     const o = JSON.parse(store.get('open') || '{}'); const k = b.dataset.fold;
     o[k] = k === '__more' ? !b.classList.contains('open') : !b.parentElement.classList.contains('open'); store.set('open', JSON.stringify(o));
@@ -88,12 +90,29 @@ function wire(side) {
   $('#ksSearch').onclick = openSearch;
   $('#ksCollapse').onclick = () => setMini(!document.documentElement.classList.contains('ks-mini'));
   $('#ksMe').onclick = e => { e.stopPropagation(); menu(); };
-  $('#ksScope').onclick = () => { scopeOpen = !scopeOpen; if (document.documentElement.classList.contains('ks-mini')) setMini(false); draw(); };
-  if (scopeOpen) $('#ksScopeBox').append(...['#scCompany', '#scDept', '#scDays'].map(q => $(q)).filter(Boolean));
+  $('#ksScope').onclick = e => { e.stopPropagation(); scopeMenu(); };
 }
 
 function setMini(on) { document.documentElement.classList.toggle('ks-mini', on); store.set('mini', on ? '1' : ''); dispatchEvent(new Event('resize')); }
 function phoneClose() { document.documentElement.classList.remove('ks-phone-open'); }
+
+/* what the numbers cover: the same choices as the hidden selects, shown as sidebar-style rows */
+function scopeMenu() {
+  let m = $('#ksScopeMenu');
+  if (m && !m.hidden) { m.hidden = true; return; }
+  if (!m) { m = document.createElement('div'); m.id = 'ksScopeMenu'; m.className = 'ks-menu ks-scopemenu'; m.setAttribute('role', 'menu'); document.body.append(m); }
+  const sels = [['#scCompany', 'Company'], ['#scDept', 'Department'], ['#scDays', 'Period']].map(([q, l]) => [$(q), l]).filter(([el]) => el && !el.hidden && el.options.length > 1);
+  const tick = '<svg class="ink-i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  m.innerHTML = sels.map(([el, l], si) => `<div class="ks-mhead">${l}</div><div class="ks-mlist">${[...el.options].map((o, oi) => `<button data-s="${si}" data-v="${E(o.value)}" role="menuitemradio" aria-checked="${o.selected}" class="${o.selected ? 'on' : ''}"><span>${E(o.textContent)}</span>${o.selected ? tick : ''}</button>`).join('')}</div>`).join('<div class="ks-msep"></div>');
+  m.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    const el = sels[+b.dataset.s][0]; el.value = b.dataset.v; el.dispatchEvent(new Event('change', { bubbles: true }));
+    m.hidden = true; setTimeout(draw, 50);
+  });
+  m.hidden = false;
+  const r = $('#ksScope').getBoundingClientRect();
+  m.style.left = Math.max(8, r.left) + 'px'; m.style.bottom = (innerHeight - r.top + 6) + 'px'; m.style.width = Math.max(240, r.width) + 'px';
+}
+document.addEventListener('click', e => { const m = $('#ksScopeMenu'); if (m && !m.hidden && !m.contains(e.target)) m.hidden = true; });
 
 /* the menu above your name */
 function menu() {

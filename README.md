@@ -289,6 +289,11 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+### 2.12.1
+- Tidier, lighter left nav like the Claude app: a plain "+ New" (the arrow beside it opens Build, Chat, Agent and Tutor), lighter background and thinner icons.
+- Company, department and period now open as a menu in the same style as the rest of the nav, with a tick on the current choice.
+- The message box is slimmer and sits at the bottom of the window; the model picker, mic and send sit together on the right.
+
 - **2.12.0: Files**
   - **Files page (Studio):** a library of spreadsheets and documents.
     - **Adding files:** drag and drop or upload (CSV, Excel .xlsx, Word, PDF, PowerPoint, text, JSON, HTML or anything else, up to 50 MB); paste a link (Google Drive, Sheets, Docs, Dropbox, OneDrive and Box share links are turned into downloads, and private network addresses are refused); or import from Google Drive, OneDrive and SharePoint, Dropbox or Box.
