@@ -1,8 +1,10 @@
 // Gives the Kestrel page (and only the Kestrel page, on the configured server) a small API to the desktop.
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-const arg = (process.argv || []).find(a => a.startsWith('--kestrel-origin='));
-const ORIGIN = arg ? arg.slice('--kestrel-origin='.length) : '';
+// Ask the app for the server it is connected to now (set up on first launch, or changed later from the menu),
+// rather than a launch argument that is empty on a fresh install until the app is reopened.
+let ORIGIN = '';
+try { ORIGIN = String(ipcRenderer.sendSync('kd:origin') || ''); } catch (e) { ORIGIN = ''; }
 
 if (ORIGIN && location.origin === ORIGIN) {
   contextBridge.exposeInMainWorld('kestrelDesktop', {

@@ -289,6 +289,9 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+### 2.12.2
+- Kestrel Desktop: on a fresh install, after you enter the server on the first screen, the app now links to the page right away. Before, Test browser and Sandbox showed "lives in Kestrel Desktop" until the app was quit and reopened.
+
 ### 2.12.1
 - Tidier, lighter left nav like the Claude app: a plain "+ New" (the arrow beside it opens Build, Chat, Agent and Tutor), lighter background and thinner icons.
 - Company, department and period now open as a menu in the same style as the rest of the nav, with a tick on the current choice.

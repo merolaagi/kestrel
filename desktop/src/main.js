@@ -55,7 +55,7 @@ function createWindow() {
 
   // the Kestrel app
   appView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true,
-    nodeIntegration: false, partition: 'persist:kestrel-app', additionalArguments: ['--kestrel-origin=' + origin()] } });
+    nodeIntegration: false, partition: 'persist:kestrel-app' } });
   // the test browser toolbar (local page) and the test browser itself (its own cookies, no preload)
   barView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'toolbar-preload.js'), contextIsolation: true, sandbox: true } });
   pageView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:kestrel-test-browser' } });
@@ -141,6 +141,7 @@ ipcMain.on('kd:pane', (e, which) => { if (fromApp(e)) setPane(true, which === 's
 ipcMain.on('kd:notify', (e, n) => { if (fromApp(e)) notify(n || {}); });
 ipcMain.on('kd:status', (e, s) => { if (fromApp(e)) { status = s || status; updateTray(); } });
 // setup screen
+ipcMain.on('kd:origin', e => { e.returnValue = e.sender === (appView && appView.webContents) ? origin() : ''; });
 ipcMain.handle('setup:save', async (e, server) => {
   if (e.sender !== appView.webContents) return { ok: false };
   let u; try { u = new URL(String(server).trim()); } catch { return { ok: false, error: 'That is not a web address' }; }
