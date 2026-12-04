@@ -184,6 +184,9 @@ SHELF = [
 from .graphkit import GRAPH_SHELF  # noqa: E402
 
 SHELF += GRAPH_SHELF
+from ..vixmode import shelf_entries  # noqa: E402
+
+SHELF += shelf_entries(agent, _n)
 BY_KEY = {k: (g, n, d, f) for k, g, n, d, f in SHELF}
 
 

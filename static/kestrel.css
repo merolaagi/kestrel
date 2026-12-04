@@ -581,3 +581,7 @@ dialog#dlg{max-width:min(900px,94vw)}
 .ks-newrow:hover{background:var(--ks-hover)}
 .ks-newrow .ks-newbtn .ink-i{width:15px;height:15px;padding:3px;border-radius:50%;background:var(--ks-on);box-sizing:content-box;stroke-width:2}
 .ks-newrow .ks-newmore{opacity:.55}.ks-newrow:hover .ks-newmore{opacity:1}
+
+/* vix mode (2.13) */
+.vixbar{font:12.5px/1.4 var(--sans,system-ui);padding:5px 14px;background:var(--panel2,#f3f1ec);color:var(--dim,#6b6760);border-bottom:1px solid var(--line,#e4e1da)}
+.vixbar b{color:var(--ink,#222)}.vixbar a{color:inherit;text-decoration:underline}

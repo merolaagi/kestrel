@@ -56,7 +56,7 @@ def change_password(body: PasswordIn, request: Request, pr: Principal = Depends(
     if not verify_password(body.current, p.password_hash):
         raise HTTPException(400, "Current password is wrong")
     p.password_hash = hash_password(body.new)
-    db.execute(Session.__table__.delete().where(Session.person_id == p.id, Session.id != pr.session.id))
+    db.execute(Session.__table__.delete().where(Session.person_id == p.id, Session.id != (pr.session.id if pr.session else -1)))
     audit(db, pr, "auth.password_changed", "person", p.id, ip=client_ip(request))
     db.commit()
     return {"ok": True}
@@ -96,7 +96,7 @@ def me(pr: Principal = Depends(current), db: DB = Depends(get_db)):
     return {"id": p.id, "name": p.name, "email": p.email, "title": p.title, "role": p.role,
             "company": {"id": co.id, "name": co.name} if co else None,
             "department": {"id": de.id, "name": de.name} if de else None,
-            "csrf": pr.session.csrf, "helper_llm": llm.available(), "email_enabled": mailer.enabled(),
+            "csrf": pr.session.csrf if pr.session else "", "helper_llm": llm.available(), "email_enabled": mailer.enabled(),
             "two_factor": bool(p.totp_enabled), "must_enroll_2fa": _needs_2fa(db, p),
             "providers": {pv: P.configured(pv) for pv in ("anthropic", "openai", "google", "openrouter", "ollama", "simulated")},
             "can": {"name_individuals": pr.can_name_individuals(de) if pr.role == "dept_head" else pr.can_name_individuals(),

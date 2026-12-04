@@ -31,6 +31,7 @@ from .sources import api as sources_api
 from .lab_api import api as lab
 from .lab_evolve import api as lab_evolve
 from .api import api
+from . import vixmode
 from .config import ROOT, settings
 from .db import SessionLocal, engine
 from .gateway.router import router as gateway
@@ -38,6 +39,10 @@ from .gateway.router import router as gateway
 __version__ = (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() else "dev"
 log = logging.getLogger("kestrel")
 STATIC = ROOT / "static"
+# vix mode: the origins allowed to show Kestrel in a frame (vix's Agent lab), space separated
+FRAME_ANCESTORS = " ".join(o for o in __import__("os").environ.get("KESTREL_FRAME_ANCESTORS", "").split()
+                           if __import__("re").fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d+)?", o))
+FRAME_CSP = ("'self' " + FRAME_ANCESTORS) if FRAME_ANCESTORS else "'none'"
 
 
 def migrate() -> None:
@@ -122,6 +127,7 @@ async def lifespan(app: FastAPI):
     migrate()
     from .seed import bootstrap
     bootstrap()
+    vixmode.bootstrap()
     task = asyncio.create_task(scout_loop()) if not settings.disable_scheduler else None
     log.info("Kestrel %s ready on %s:%s (%s)", __version__, settings.host, settings.port, settings.env)
     yield
@@ -150,13 +156,14 @@ def create_app() -> FastAPI:
         resp.headers["X-Request-Id"] = rid
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "same-origin"
-        resp.headers.setdefault("X-Frame-Options", "DENY")
+        if not FRAME_ANCESTORS:
+            resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         if not request.url.path.startswith(("/v1", "/apps/")):
             resp.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-src 'self'; "
-                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                "frame-ancestors " + FRAME_CSP + "; base-uri 'none'; form-action 'self'")
         if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
             resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if request.url.path.startswith("/static/"):
@@ -189,6 +196,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
 
     app.include_router(accounts)
+    app.include_router(vixmode.router)
     app.include_router(sso)
     app.include_router(governance)
     app.include_router(governance_public)

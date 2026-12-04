@@ -24,6 +24,7 @@ class Principal:
     person: Person
     session: Session | None = None
     scope_company: int | None = None  # owners: the company picked in the scope bar (x-kestrel-company)
+    bridged: bool = False  # vix mode: a server-to-server call from vix (no cookie, so no CSRF)
 
     @property
     def id(self) -> int:
@@ -95,6 +96,10 @@ def create_session(db: DB, person: Person, request: Request) -> tuple[str, Sessi
 
 
 def _load(request: Request, db: DB) -> Principal | None:
+    from . import vixmode
+    if vixmode.enabled() and request.headers.get("x-vix-bridge"):
+        bp = vixmode.bridge_person(request, db)
+        return Principal(person=bp, bridged=True) if bp is not None else None
     token = request.cookies.get(COOKIE)
     if not token:
         return None
@@ -102,7 +107,7 @@ def _load(request: Request, db: DB) -> Principal | None:
     if not s or s.expires_at < utcnow():
         return None
     p = db.get(Person, s.person_id)
-    if not p or not p.active:
+    if not p or not p.active or vixmode.blocked_session(p):
         return None
     return Principal(person=p, session=s)
 
@@ -111,7 +116,7 @@ def current(request: Request, db: DB = Depends(get_db)) -> Principal:
     pr = _load(request, db)
     if pr is None:
         raise HTTPException(401, "Sign in required")
-    if request.method not in ("GET", "HEAD", "OPTIONS"):
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not pr.bridged:
         sent = request.headers.get(CSRF_HEADER, "")
         if not sent or not hmac.compare_digest(sent, pr.session.csrf):
             raise HTTPException(403, "CSRF token missing or invalid")
@@ -126,6 +131,9 @@ def _scope(request: Request, db, pr: Principal) -> None:
         from .models import Company
         if db.get(Company, int(raw)) is not None:
             pr.scope_company = int(raw)
+    from . import vixmode
+    if pr.is_owner and pr.scope_company is None and vixmode.enabled():
+        pr.scope_company = vixmode.company_id()
 
 
 def optional(request: Request, db: DB = Depends(get_db)) -> Principal | None:

@@ -594,6 +594,11 @@ async function boot() {
   if (S.me.must_enroll_2fa) { setTimeout(() => toast('Your company requires two-factor sign-in. Turn it on under Account.', true), 400); if (location.hash === '#engine') S.shell.show('account'); }
   let demo = null; try { demo = JSON.parse(sessionStorage.getItem('kestrel.demo') || 'null'); sessionStorage.removeItem('kestrel.demo'); } catch (_) { /* ignore */ }
   if (demo) showDemoAccounts(demo);
+  api('/api/vix/state').then(v => { if (!v || !v.on || document.querySelector('.vixbar')) return;
+    const b = document.createElement('div'); b.className = 'vixbar';
+    b.innerHTML = `Kestrel for <b>vix</b> · ${v.mode === 'headless' ? 'headless: vix\'s agents run the company and own what people built' : 'hybrid: people and agents build together'}`
+      + (v.vix_url && window.top === window ? ` · <a href="${E(v.vix_url)}">Back to vix HQ</a>` : '');
+    document.body.prepend(b); }).catch(() => {});
 }
 function showDemoAccounts(lines) {
   dialog('Demo fleet loaded', `<p>Sample companies with 60 days of simulated usage are loaded, including Harbor &amp; Pine, a company struggling to adopt AI that the crew is already helping. These demo sign-ins let you see Kestrel as other roles. They are shown only once:</p><pre class="code">${E(lines.join('\n'))}</pre><p class="note">Remove the demo fleet any time from Settings.</p>`, 'Done');

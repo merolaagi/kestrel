@@ -2,6 +2,27 @@
 
 Kestrel is a company AI platform. People describe a job in the **AI engine**; **Architect** turns it into an agent, a multi-agent workflow or a web app; **Echo** warns when something similar already exists; the **Builder** canvas lets anyone wire models, tools and checks together; and everything runs governed: metered per person and department, under budgets and model policy, reachable from Slack and Microsoft Teams.
 
+## vix mode: Kestrel inside vix (v2.13)
+
+vix (the simulated data-center company run by agents) can run its own copy of Kestrel as the place where people build
+agents. vix starts it with `KESTREL_MODE=vix` and a shared bridge secret; nothing changes for a normal install.
+
+- **One company.** vix sends its departments, its founder (the owner), its simulated staff and its agents. People who
+  sign up join vix as members instead of getting a workspace of their own.
+- **The bridge.** vix calls Kestrel's API as a named person (`x-vix-bridge` with the secret, `x-vix-as` with the email),
+  so its simulated staff and its agents build and run agents like anyone else. The founder opens Kestrel from vix's
+  Agent lab with a signed link that works for two minutes (`/auth/vix`).
+- **vix's data as tools.** vix's MCP server is the one private address the HTTP and MCP blocks may reach. The shelf
+  gains a **vix** group: data analyst, dashboard builder, tool smith and connector scout.
+- **Governance covers the agents too.** vix sends its agents' model calls (`/api/vix/usage`, once per call), with
+  department budgets and monthly outcomes from vix's KPIs, so budgets, ROI goals, Scout, FinOps and the drill-downs
+  see people and agents together.
+- **Hybrid or headless.** When vix decides to run on its agents alone, it hands every build people made to the agent
+  of that department (`/api/vix/adopt`, with an "adopted from" note), ends people's sessions and closes sign-in
+  (`/api/vix/mode`). The founder still enters from vix, and the engine keeps running the adopted agents.
+- **Framing.** `KESTREL_FRAME_ANCESTORS` lists the origins that may embed Kestrel (vix's HQ); without it, framing
+  stays denied.
+
 ## Linux sandbox block (v2.9)
 
 The **Linux sandbox** block (Builder palette, "hands") gives an agent run its own throwaway Linux machine on the computer of the person running it, through Kestrel Desktop.
@@ -288,6 +309,9 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 - Python-backed apps (multi-file and server side) on the Builder.
 
 ## Changelog
+
+### 2.13.0
+- vix mode: Kestrel as the agent workspace inside vix. One company, the bridge, the vix shelf group, vix agents' usage under governance, adopting builds when vix goes headless, and embedding in vix's HQ. Off unless vix starts Kestrel with `KESTREL_MODE=vix`.
 
 ### 2.12.3
 - Workstation setup script: the summary no longer stops with "FAILED[@]: unbound variable" when nothing failed (macOS bash 3.2).

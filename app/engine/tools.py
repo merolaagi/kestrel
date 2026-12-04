@@ -59,6 +59,9 @@ def _check_host(url: str) -> None:
         raise Refused("Only http and https URLs are allowed")
     if S.get("http_allow_private"):
         return
+    from .. import vixmode
+    if vixmode.allowed_url(url):
+        return
     try:
         infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
     except socket.gaierror as e:

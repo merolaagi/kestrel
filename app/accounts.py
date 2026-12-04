@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session as DB
 
 from . import mailer
 from . import settings_store as S
+from . import vixmode
 from .auth import (COOKIE, Principal, audit, client_ip, create_session, current, optional, require,
                    set_session_cookie)
 from .db import get_db
@@ -107,7 +108,8 @@ def invite(db: DB, bg: BackgroundTasks, request: Request, person: Person) -> boo
 def state(db: DB = Depends(get_db)):
     from .main import __version__
     return {"needs_setup": not db.scalar(select(func.count(Person.id)).where(Person.role == "owner")),
-            "signup_mode": S.get("signup_mode"), "email": mailer.enabled(), "version": __version__}
+            "signup_mode": "closed" if vixmode.headless() else S.get("signup_mode"), "email": mailer.enabled(), "version": __version__,
+            "vix": vixmode.state()}
 
 
 @router.get("/session")
@@ -183,8 +185,15 @@ def signup(body: SignupIn, request: Request, response: Response, bg: BackgroundT
         raise HTTPException(403, "Sign-up is closed. Ask an administrator for an invitation.")
     if mode == "verify" and not mailer.enabled():
         raise HTTPException(503, "Sign-up needs email confirmation, but email is not set up yet. Ask the administrator.")
-    co = _company_for(db, body.company.strip() or f"{body.name.strip().split()[0]}'s company")
-    p = Person(name=body.name.strip(), email=email, role="company_admin", title="Company admin", company_id=co.id,
+    from . import vixmode
+    if vixmode.enabled():
+        if vixmode.headless():
+            raise HTTPException(403, "vix runs on its agents now, so new accounts are closed.")
+        co, role, title = vixmode.company(db), "member", "Member"
+    else:
+        co = _company_for(db, body.company.strip() or f"{body.name.strip().split()[0]}'s company")
+        role, title = "company_admin", "Company admin"
+    p = Person(name=body.name.strip(), email=email, role=role, title=title, company_id=co.id,
                password_hash=hash_password(body.password), signup_source="signup",
                active=mode != "verify", email_verified_at=None)
     db.add(p)
@@ -247,6 +256,9 @@ def login(body: LoginIn, request: Request, response: Response, db: DB = Depends(
             audit(db, None, "auth.login_failed", "person", p.id, ip=client_ip(request), company_id=p.company_id)
             db.commit()
         raise HTTPException(401, "Email or password is wrong")
+    from . import vixmode
+    if vixmode.blocked_session(p):
+        raise HTTPException(403, "vix runs on its agents now; people's sign-in is off. The founder enters from vix.")
     if not p.active:
         if p.signup_source == "signup" and p.email_verified_at is None:
             raise HTTPException(403, "Confirm your email first. We sent you a link when you signed up.")
@@ -275,8 +287,9 @@ def login(body: LoginIn, request: Request, response: Response, db: DB = Depends(
 
 @router.post("/auth/logout")
 def logout(response: Response, pr: Principal = Depends(current), db: DB = Depends(get_db)):
-    db.delete(db.get(Session, pr.session.id))
-    db.commit()
+    if pr.session is not None:
+        db.delete(db.get(Session, pr.session.id))
+        db.commit()
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}
 
