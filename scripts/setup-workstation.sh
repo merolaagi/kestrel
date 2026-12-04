@@ -50,7 +50,7 @@ if [ -x /opt/homebrew/bin/brew ]; then
   brew update --quiet || true
   did "Homebrew $(brew --version | head -1 | awk '{print $2}')"
 else
-  fail "Homebrew is not available; the rest needs it"; printf '%s\n' "${FAILED[@]}"; exit 1
+  fail "Homebrew is not available; the rest needs it"; printf '%s\n' ${FAILED[@]+"${FAILED[@]}"}; exit 1
 fi
 
 step "Command-line tools from Homebrew"
@@ -155,8 +155,9 @@ echo "  git $(git --version | awk '{print $3}') · node $(node -v) · uv $(uv --
 curl -fsS -m 10 -o /dev/null -w "  kestrel.fueldeskpro.com answers: HTTP %{http_code}\n" https://kestrel.fueldeskpro.com/healthz || echo "  kestrel.fueldeskpro.com did not answer from here"
 
 echo; echo "==== Summary"
-for x in "${OK[@]}"; do echo "  ok    $x"; done
-for x in "${FAILED[@]}"; do echo "  FAIL  $x"; done
+for x in ${OK[@]+"${OK[@]}"}; do echo "  ok    $x"; done
+for x in ${FAILED[@]+"${FAILED[@]}"}; do echo "  FAIL  $x"; done
+[ ${#FAILED[@]} -eq 0 ] && echo "  Everything installed."
 echo "  Log: $LOG"
 echo "  New terminal tabs: 'work' activates the Python environment, 'jl' opens JupyterLab."
 echo "  Still to do by hand: sign in to GitHub (gh auth login), Tailscale and OrbStack (open each once)."

@@ -289,6 +289,9 @@ Publish on the tunnel: `sudo scripts/add-tunnel-route.sh`. This adds `kestrel.fu
 
 ## Changelog
 
+### 2.12.3
+- Workstation setup script: the summary no longer stops with "FAILED[@]: unbound variable" when nothing failed (macOS bash 3.2).
+
 ### 2.12.2
 - Kestrel Desktop: on a fresh install, after you enter the server on the first screen, the app now links to the page right away. Before, Test browser and Sandbox showed "lives in Kestrel Desktop" until the app was quit and reopened.
 
